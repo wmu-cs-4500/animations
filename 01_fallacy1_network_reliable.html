@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fallacy #1: The Network Is Reliable · CS 4500</title>
+<style>
+:root {
+  --teal: #1C7293; --ink: #1A1A1A; --muted: #55606a; --rule: #d6dce1; --tint: #F2F7F9;
+  --req: #1C7293; --resp: #2E7D32; --bad: #C62828; --retry: #6A4C93; --warn: #8A5300;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: #fff;
+  font: 400 1.05rem/1.5 Calibri, "Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
+header { border-bottom: 3px solid var(--rule); padding: 14px 24px 10px; }
+.kicker { margin: 0; color: var(--teal); font-weight: 700; font-size: .9rem; letter-spacing: .05em; text-transform: uppercase; }
+h1 { margin: 2px 0 0; font: 700 1.75rem/1.25 "Noto Serif", Georgia, "Times New Roman", serif; }
+.sub { margin: 4px 0 0; color: var(--muted); }
+main.anim { max-width: 1180px; margin: 0 auto; padding: 14px 20px 40px; }
+button, select { font: inherit; font-size: .95rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.tabs button { border: 1px solid var(--teal); background: #fff; color: var(--teal); border-radius: 18px; padding: 5px 14px; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--teal); color: #fff; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.controls button { border: 1px solid #9fb0bb; background: #fff; border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+.controls button.primary { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 700; }
+.controls button:disabled { opacity: .45; cursor: default; }
+.controls label { margin-left: 6px; color: var(--muted); }
+.stepnum { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+button:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #f0a500; outline-offset: 2px; }
+svg.stage { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 10px; background: #fff; }
+.caption { min-height: 4.6em; margin: 12px 0 6px; padding: 10px 16px; font-size: 1.2rem; line-height: 1.45;
+  background: var(--tint); border-left: 6px solid var(--teal); border-radius: 4px; }
+.keys { margin: 4px 0 14px; color: var(--muted); font-size: .9rem; }
+kbd { font: .85em ui-monospace, Menlo, Consolas, monospace; border: 1px solid #b9c3ca; border-radius: 4px; padding: 0 4px; background: #f7f9fa; }
+.transcript { border-top: 1px solid var(--rule); padding-top: 8px; }
+.transcript summary { cursor: pointer; color: var(--teal); font-weight: 700; }
+.transcript h3 { margin: 14px 0 4px; font-size: 1.05rem; }
+.transcript ol { margin-top: 4px; } .transcript li { margin-bottom: 4px; max-width: 80ch; }
+
+/* ---- SVG ---- */
+svg text { white-space: pre; font-family: Calibri, "Segoe UI", system-ui, -apple-system, Arial, sans-serif; fill: var(--ink); }
+svg .mono, svg .pkt text { font-family: ui-monospace, Menlo, Consolas, "Courier New", monospace; }
+.wire { stroke: #9aa7b0; stroke-width: 3; stroke-dasharray: 2 6; stroke-linecap: round; }
+.router { fill: #fff; stroke: #9aa7b0; stroke-width: 2; }
+.netlabel { fill: var(--muted); font-size: 15px; font-style: italic; }
+.node { fill: #EAF4F8; stroke: var(--teal); stroke-width: 2.5; }
+.nodettl { font-size: 21px; font-weight: 700; }
+.nodesub { fill: var(--muted); font-size: 14px; }
+.stat { font-size: 14px; font-weight: 700; fill: var(--teal); }
+.pkt rect { fill: var(--req); }
+.pkt text { fill: #fff; font-size: 13px; }
+.pkt.resp rect { fill: var(--resp); }
+.pkt.retry rect { fill: var(--retry); }
+.pkt.lost rect { fill: var(--bad); }
+.pkt.dim rect { fill: #8d99a2; }
+.pkt.small rect { fill: #4b8fab; }
+.xmark circle { fill: #fff; stroke: var(--bad); stroke-width: 3; }
+.xmark path { stroke: var(--bad); stroke-width: 4; stroke-linecap: round; }
+.xmark text { fill: var(--bad); font-weight: 700; font-size: 14px; }
+.clock text { font-size: 24px; font-weight: 700; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.timer text { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.timer .track { fill: #e3e8ec; } .timer .bar { fill: var(--teal); }
+.timer .tick { stroke: var(--bad); stroke-width: 2; } .timer .ticklbl { font-size: 11px; font-weight: 400; fill: var(--bad); }
+.timer.late text { fill: var(--bad); } .timer.late .bar { fill: var(--bad); }
+.bubble path { fill: #FFF8E6; stroke: var(--warn); stroke-width: 1.5; }
+.bubble text { font-size: 14px; fill: #4a3000; }
+.bubble.good path { fill: #EAF6EB; stroke: var(--resp); } .bubble.good text { fill: #1e4d21; }
+.db .cyl { fill: #F4F6F8; stroke: #6f7f8a; stroke-width: 2; }
+.db .ttl { font-size: 14px; font-weight: 700; fill: var(--muted); }
+.db .t { font-size: 13px; }
+.db.alert .cyl { stroke: var(--bad); stroke-width: 3; fill: #FDECEC; }
+.db.ok .cyl { stroke: var(--resp); stroke-width: 3; fill: #EAF6EB; }
+.panel rect { fill: #1f2a30; }
+.panel .ttl { fill: #9fd3e6; font-size: 13px; font-weight: 700; letter-spacing: .05em; }
+.panel .t { fill: #f2f2f2; font-size: 14px; }
+.note rect { fill: var(--tint); stroke: var(--teal); stroke-width: 2; }
+.note .ttl { font-size: 17px; font-weight: 700; fill: var(--teal); }
+.note .t { font-size: 15px; }
+.seq-ttl { font-size: 18px; font-weight: 700; }
+.seq-clock { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.seq-actor rect { fill: #EAF4F8; stroke: var(--teal); stroke-width: 2; }
+.seq-actor text { font-size: 14px; font-weight: 700; }
+.lifeline { stroke: #9aa7b0; stroke-width: 2; stroke-dasharray: 5 5; }
+.arr-req { stroke: var(--req); stroke-width: 2.2; }
+.arr-resp { stroke: var(--resp); stroke-width: 2.2; }
+.seq-lbl { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.seq-lbl.resp { fill: var(--resp); }
+.divider { stroke: var(--rule); stroke-width: 2; }
+.big-note .t { font-size: 17px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<header>
+  <p class="kicker">CS 4500 · Module 1 · HTTP Fundamentals · Animation</p>
+  <h1>Fallacy #1: “The network is reliable”</h1>
+  <p class="sub">What happens to an HTTP request when part of the trip fails, and why a timeout can't tell you which part.</p>
+</header>
+<main class="anim">
+  <svg class="stage" viewBox="0 0 1000 520" role="img" aria-label="Animated diagram: a client sends an order to a server over a network; messages are sometimes lost. The caption below describes each step."></svg>
+</main>
+<script>
+"use strict";
+/* CS 4500 step-through animation engine.
+   A page calls Anim.start({scenes}). Each scene: {name, intro, init, steps, setup?}.
+   A step is {cap, beats}; a beat is {dur, set: {elementId: {prop: value, ...}}}.
+   Numeric props tween (x, y, s, o, len, w, n); the rest are set at the beat's start
+   (text, title, cls, fmt). Per element, _dur/_delay/_ease override the beat's timing. */
+const Anim = (() => {
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const REDUCE = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const NUMERIC = ["x", "y", "s", "o", "len", "w", "n"];
+  const els = new Map();
+  let state = {};
+  let scenes = [], scene = null, sceneIdx = 0;
+  let cur = 0, animating = null, token = 0, playing = false, speed = 1;
+  let svg, dyn, ui = {};
+
+  // ---------- helpers for pages ----------
+  const b = (dur, set) => ({ dur, set });
+  const show = (...ids) => Object.fromEntries(ids.map((id) => [id, { o: 1 }]));
+  function node(tag, attrs, parent, text) {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    (parent || dyn).appendChild(e);
+    return e;
+  }
+
+  // ---------- element registry ----------
+  function linesOf(t) {
+    const spans = t.querySelectorAll("tspan");
+    return spans.length ? [...spans].map((s) => s.textContent).join("\n") : t.textContent;
+  }
+  function register(el) {
+    const d = el.dataset;
+    const base = {
+      x: +(d.x || 0), y: +(d.y || 0), s: 1, o: d.o !== undefined ? +d.o : 0,
+      len: d.len !== undefined ? +d.len : 1, w: +(d.w || 0), n: +(d.n || 0), cls: "",
+    };
+    const t = el.querySelector(".t") || (el.tagName === "text" ? el : null);
+    if (t) base.text = linesOf(t);
+    const ttl = el.querySelector(".ttl");
+    if (ttl) base.title = ttl.textContent;
+    const num = el.querySelector(".num");
+    if (num) { base.fmt = num.dataset.fmt || "{n}"; base.dec = +(num.dataset.dec || 0); }
+    if (el.tagName === "line") {
+      el._full = ["x1", "y1", "x2", "y2"].map((a) => +el.getAttribute(a));
+    }
+    el._baseClass = el.getAttribute("class") || "";
+    els.set(el.id, { el, base });
+  }
+  function setText(t, str) {
+    while (t.firstChild) t.removeChild(t.firstChild);
+    const x = t.getAttribute("x") || 0;
+    String(str).split("\n").forEach((line, i) => {
+      const s = document.createElementNS(SVGNS, "tspan");
+      s.setAttribute("x", x);
+      if (i) s.setAttribute("dy", t.dataset.lh || "1.35em");
+      s.textContent = line === "" ? " " : line;
+      t.appendChild(s);
+    });
+  }
+  function render(id) {
+    const rec = els.get(id), p = state[id];
+    if (!rec || !p) return;
+    const el = rec.el;
+    if (el.tagName === "line") {
+      const [x1, y1, x2, y2] = el._full;
+      el.setAttribute("x2", x1 + (x2 - x1) * p.len);
+      el.setAttribute("y2", y1 + (y2 - y1) * p.len);
+    } else {
+      el.setAttribute("transform", `translate(${p.x} ${p.y})` + (p.s !== 1 ? ` scale(${p.s})` : ""));
+    }
+    el.style.opacity = Math.max(0, Math.min(1, p.o));
+    el.style.visibility = p.o <= 0.001 ? "hidden" : "visible";
+    el.setAttribute("class", (rec.el._baseClass + " " + (p.cls || "")).trim());
+    if (p.text !== undefined && el._shown !== p.text) {
+      const t = el.querySelector(".t") || (el.tagName === "text" ? el : null);
+      if (t) setText(t, p.text);
+      el._shown = p.text;
+    }
+    if (p.title !== undefined) {
+      const ttl = el.querySelector(".ttl");
+      if (ttl && ttl.textContent !== p.title) ttl.textContent = p.title;
+    }
+    const num = el.querySelector(".num");
+    if (num) num.textContent = p.fmt.replace("{n}", p.n.toFixed(p.dec));
+    const bar = el.querySelector(".bar");
+    if (bar) bar.setAttribute("width", Math.max(0, p.w));
+  }
+  function renderAll() { for (const id of els.keys()) render(id); }
+  function ensure(id) {
+    if (!els.has(id)) throw new Error("Animation: no element with id " + id);
+  }
+  function applyFinal(set) {
+    for (const id in set) {
+      ensure(id);
+      for (const k in set[id]) if (k[0] !== "_") state[id][k] = set[id][k];
+    }
+  }
+  function reset() {
+    state = {};
+    for (const [id, { base }] of els) state[id] = { ...base };
+    applyFinal(scene.init || {});
+  }
+
+  // ---------- tweening ----------
+  const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
+  function runBeat(beat, tok) {
+    const set = beat.set || {};
+    const tracks = [];
+    let total = 0;
+    for (const id in set) {
+      ensure(id);
+      const p = set[id];
+      const dur = REDUCE ? 0 : (p._dur !== undefined ? p._dur : beat.dur || 0) / speed;
+      const delay = REDUCE ? 0 : (p._delay || 0) / speed;
+      const lin = (p._ease || beat.ease) === "linear";
+      const tr = { id, dur, delay, lin, from: {}, to: {}, started: false, discrete: {} };
+      for (const k in p) {
+        if (k[0] === "_") continue;
+        if (NUMERIC.includes(k)) { tr.to[k] = p[k]; } else { tr.discrete[k] = p[k]; }
+      }
+      total = Math.max(total, delay + dur);
+      tracks.push(tr);
+    }
+    return new Promise((resolve) => {
+      const t0 = performance.now();
+      const frame = (now) => {
+        if (tok !== token) return resolve(false);
+        const t = now - t0;
+        for (const tr of tracks) {
+          if (t < tr.delay) continue;
+          if (!tr.started) {
+            tr.started = true;
+            Object.assign(state[tr.id], tr.discrete);
+            for (const k in tr.to) tr.from[k] = state[tr.id][k];
+          }
+          let u = tr.dur <= 0 ? 1 : Math.min(1, (t - tr.delay) / tr.dur);
+          u = tr.lin ? u : ease(u);
+          for (const k in tr.to) state[tr.id][k] = tr.from[k] + (tr.to[k] - tr.from[k]) * u;
+          render(tr.id);
+        }
+        if (t < total) requestAnimationFrame(frame); else resolve(true);
+      };
+      requestAnimationFrame(frame);
+    });
+  }
+
+  // ---------- navigation ----------
+  function caption(text) { ui.caption.textContent = text; }
+  function updateUI() {
+    const n = scene.steps.length;
+    const shown = animating !== null ? animating + 1 : cur;
+    ui.stepnum.textContent = `Step ${shown} of ${n}`;
+    ui.back.disabled = shown === 0;
+    ui.next.disabled = cur >= n && animating === null;
+    ui.play.textContent = playing ? "❚❚ Pause" : "▶ Play all";
+    ui.play.setAttribute("aria-pressed", playing ? "true" : "false");
+  }
+  function goTo(k) {
+    token++;
+    animating = null;
+    k = Math.max(0, Math.min(scene.steps.length, k));
+    reset();
+    for (let i = 0; i < k; i++) for (const beat of scene.steps[i].beats) applyFinal(beat.set || {});
+    renderAll();
+    cur = k;
+    caption(k === 0 ? scene.intro : scene.steps[k - 1].cap);
+    updateUI();
+  }
+  async function next() {
+    if (animating !== null) { goTo(animating + 1); return true; }
+    if (cur >= scene.steps.length) return false;
+    const k = cur, tok = ++token;
+    animating = k;
+    caption(scene.steps[k].cap);
+    updateUI();
+    for (const beat of scene.steps[k].beats) {
+      if (!(await runBeat(beat, tok))) return false;
+    }
+    if (tok !== token) return false;
+    animating = null;
+    cur = k + 1;
+    updateUI();
+    return true;
+  }
+  function back() {
+    stop();
+    goTo(animating !== null ? animating : cur - 1);
+  }
+  function stop() { playing = false; if (scene) updateUI(); }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function play() {
+    if (playing) { stop(); return; }
+    if (cur >= scene.steps.length) goTo(0);
+    playing = true;
+    updateUI();
+    while (playing && cur < scene.steps.length) {
+      const before = sceneIdx;
+      const ok = await next();
+      if (!ok || !playing || before !== sceneIdx) break;
+      const cap = scene.steps[cur - 1].cap;
+      const read = REDUCE ? 4000 : 1800 + cap.length * 38;
+      const t0 = performance.now();
+      while (playing && performance.now() - t0 < read / speed && cur < scene.steps.length) await sleep(100);
+    }
+    playing = false;
+    updateUI();
+  }
+  function setScene(i) {
+    stop();
+    token++;
+    sceneIdx = i;
+    scene = scenes[i];
+    for (const e of dyn.querySelectorAll("[data-a]")) els.delete(e.id);
+    while (dyn.firstChild) dyn.removeChild(dyn.firstChild);
+    if (scene.setup) scene.setup();
+    for (const e of dyn.querySelectorAll("[data-a]")) register(e);
+    ui.tabs.querySelectorAll("button").forEach((btn, j) => {
+      btn.setAttribute("aria-selected", j === i ? "true" : "false");
+      btn.tabIndex = j === i ? 0 : -1;
+    });
+    goTo(0);
+  }
+
+  // ---------- page chrome ----------
+  function buildUI(root) {
+    const html = `
+      <div class="tabs" role="tablist" aria-label="Scenarios"></div>
+      <div class="controls">
+        <button type="button" data-act="restart" title="Restart (Home)">⏮ Restart</button>
+        <button type="button" data-act="back" title="Back (←)">◀ Back</button>
+        <button type="button" data-act="next" class="primary" title="Next (→ or Space)">Next ▶</button>
+        <button type="button" data-act="play" title="Play all (P)" aria-pressed="false">▶ Play all</button>
+        <label>Speed <select data-act="speed">
+          <option value="0.5">0.5×</option><option value="1" selected>1×</option>
+          <option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+        <span class="stepnum" aria-live="off"></span>
+      </div>`;
+    root.insertAdjacentHTML("afterbegin", html);
+    root.insertAdjacentHTML("beforeend",
+      `<p class="caption" role="status" aria-live="polite"></p>
+       <p class="keys">Keyboard: <kbd>→</kbd> or <kbd>Space</kbd> next, <kbd>←</kbd> back, <kbd>Home</kbd> restart, <kbd>P</kbd> play/pause.</p>
+       <details class="transcript"><summary>Text version (every step of every scenario)</summary><div></div></details>`);
+    ui.tabs = root.querySelector(".tabs");
+    ui.caption = root.querySelector(".caption");
+    ui.stepnum = root.querySelector(".stepnum");
+    ui.back = root.querySelector('[data-act="back"]');
+    ui.next = root.querySelector('[data-act="next"]');
+    ui.play = root.querySelector('[data-act="play"]');
+    root.querySelector('[data-act="restart"]').onclick = () => { stop(); goTo(0); };
+    ui.back.onclick = back;
+    ui.next.onclick = () => { stop(); next(); };
+    ui.play.onclick = play;
+    root.querySelector('[data-act="speed"]').onchange = (e) => { speed = +e.target.value; };
+    scenes.forEach((sc, i) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("role", "tab");
+      btn.textContent = sc.name;
+      btn.onclick = () => setScene(i);
+      ui.tabs.appendChild(btn);
+    });
+    if (scenes.length < 2) ui.tabs.hidden = true;
+    const tr = root.querySelector(".transcript div");
+    for (const sc of scenes) {
+      if (scenes.length > 1) { const h = document.createElement("h3"); h.textContent = sc.name; tr.appendChild(h); }
+      const p = document.createElement("p"); p.textContent = sc.intro; tr.appendChild(p);
+      const ol = document.createElement("ol");
+      for (const st of sc.steps) { const li = document.createElement("li"); li.textContent = st.cap; ol.appendChild(li); }
+      tr.appendChild(ol);
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.target.closest && e.target.closest("select, input, textarea, summary")) return;
+      if (e.key === "ArrowRight" || (e.key === " " && !e.target.closest("button"))) { e.preventDefault(); stop(); next(); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); back(); }
+      else if (e.key === "Home") { e.preventDefault(); stop(); goTo(0); }
+      else if (e.key === "p" || e.key === "P") { play(); }
+      else if (e.target.getAttribute && e.target.getAttribute("role") === "tab" && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        const j = (sceneIdx + (e.key === "ArrowDown" ? 1 : scenes.length - 1)) % scenes.length;
+        setScene(j); ui.tabs.children[j].focus();
+      }
+    });
+  }
+
+  function start(opts) {
+    scenes = opts.scenes;
+    svg = document.querySelector("svg.stage");
+    if (opts.stage === "packet") svg.insertAdjacentHTML("afterbegin", packetStage());
+    dyn = svg.querySelector("#dyn") || node("g", { id: "dyn" }, svg);
+    for (const e of svg.querySelectorAll("[data-a]")) register(e);
+    buildUI(document.querySelector(".anim"));
+    const want = new URLSearchParams(location.search).get("scene");
+    const idx = scenes.findIndex((s) => s.key === want);
+    setScene(idx >= 0 ? idx : 0);
+    const step = parseInt(new URLSearchParams(location.search).get("step"), 10);
+    if (step > 0) goTo(step);
+  }
+
+  // ---------- the standard client / network / server stage ----------
+  // Lanes: requests travel at y=137 (x from L to R), responses at y=203 (x from R to L).
+  const L = 228, R = 562, MID = 395, REQY = 137, RESPY = 203;
+  function packetStage() {
+    let s = `
+    <defs>
+      <marker id="ah-req" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1C7293"/></marker>
+      <marker id="ah-resp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2E7D32"/></marker>
+    </defs>
+    <g id="clock" data-a class="clock"><text class="num" x="500" y="56" text-anchor="middle" data-fmt="elapsed: {n} ms"></text></g>
+    <g id="net" data-a>
+      <line x1="220" y1="195" x2="780" y2="195" class="wire"/>
+      <circle cx="330" cy="195" r="7" class="router"/><circle cx="500" cy="195" r="7" class="router"/><circle cx="670" cy="195" r="7" class="router"/>
+      <text class="t netlabel" x="500" y="110" text-anchor="middle">the network: Wi‑Fi, ISP, routers, proxies</text>
+    </g>
+    <g id="client" data-a>
+      <rect class="node" x="30" y="120" width="190" height="150" rx="12"/>
+      <text class="nodettl" x="125" y="150" text-anchor="middle">Client</text>
+      <text class="t nodesub" x="125" y="172" text-anchor="middle">browser or app</text>
+    </g>
+    <g id="cstat" data-a><text class="t stat" x="125" y="207" text-anchor="middle"></text></g>
+    <g id="server" data-a>
+      <rect class="node" x="780" y="120" width="190" height="150" rx="12"/>
+      <text class="nodettl" x="875" y="150" text-anchor="middle">Server</text>
+      <text class="t nodesub" x="875" y="172" text-anchor="middle">Django app</text>
+    </g>
+    <g id="sstat" data-a><text class="t stat" x="875" y="207" text-anchor="middle"></text></g>
+    <g id="timer" data-a class="timer">
+      <text class="num" x="30" y="300" data-fmt="waiting: {n} s" data-dec="1"></text>
+      <rect class="track" x="30" y="308" width="190" height="10" rx="5"/>
+      <rect class="bar" x="30" y="308" width="0" height="10" rx="5"/>
+      <line class="tick" x1="220" y1="302" x2="220" y2="324"/>
+      <text class="ticklbl" x="220" y="338" text-anchor="end">timeout</text>
+    </g>
+    <g id="cbub" data-a class="bubble">
+      <path d="M30 352 H62 L72 340 L82 352 H240 a10 10 0 0 1 10 10 V420 a10 10 0 0 1 -10 10 H30 a10 10 0 0 1 -10 -10 V362 a10 10 0 0 1 10 -10z"/>
+      <text class="t" x="32" y="374"></text>
+    </g>
+    <g id="db" data-a class="db">
+      <path class="cyl" d="M790 300 a85 12 0 0 0 170 0 a85 12 0 0 0 -170 0 V412 a85 12 0 0 0 170 0 V300"/>
+      <text class="ttl" x="875" y="334" text-anchor="middle">orders table</text>
+      <text class="t mono" x="800" y="358">(no orders)</text>
+    </g>
+    <g id="panel" data-a class="panel">
+      <rect x="265" y="290" width="500" height="222" rx="8"/>
+      <text class="ttl" x="280" y="313"></text>
+      <text class="t mono" x="280" y="340" data-lh="1.4em"></text>
+    </g>
+    <g id="note" data-a class="note">
+      <rect x="265" y="290" width="500" height="222" rx="8"/>
+      <text class="ttl" x="280" y="316"></text>
+      <text class="t" x="280" y="346" data-lh="1.5em"></text>
+    </g>`;
+    for (let i = 1; i <= 6; i++) {
+      s += `<g id="p${i}" data-a class="pkt"><rect width="210" height="52" rx="8"/><text class="t" x="11" y="21"></text></g>`;
+    }
+    for (let i = 1; i <= 2; i++) {
+      s += `<g id="x${i}" data-a class="xmark"><circle r="19"/><path d="M-8 -8L8 8M8 -8L-8 8"/><text y="38" text-anchor="middle">lost</text></g>`;
+    }
+    return s;
+  }
+
+  return { start, b, show, node, packetStage, L, R, MID, REQY, RESPY };
+})();
+</script>
+<script>
+const { b, show, L, R, MID, REQY, RESPY } = Anim;
+
+const ORDER = 'POST /api/orders\n{"item": "notebook"}';
+const KEYED = "POST /api/orders\nIdempotency-Key: 7f3a";
+const CREATED = 'HTTP/1.1 201 Created\n{"id": 1001}';
+const ROW1 = "#1001 notebook ×2";
+const START = { ...show("net", "client", "server", "db") };
+
+// Reusable beat sequences
+const sendTo = (id, x, text, cls = "", dur = 1400) => [
+  b(0, { [id]: { x: L, y: REQY, o: 1, cls, text }, timer: { o: 1, n: 0, w: 0, cls: "", fmt: "waiting: {n} s" }, cbub: { o: 0 } }),
+  b(dur, { [id]: { x }, timer: { n: x === R ? 1 : 0.6, w: x === R ? 19 : 11, _ease: "linear" } }),
+];
+const replyTo = (id, x, text, dur = 1400) => [
+  b(0, { [id]: { x: R, y: RESPY, o: 1, cls: "resp", text } }),
+  b(dur, { [id]: { x }, timer: { n: x === L ? 3 : 2.4, w: x === L ? 57 : 46, _ease: "linear" } }),
+];
+const loseAt = (id, xid, laneY) => [
+  b(300, { [id]: { cls: "lost" }, [xid]: { o: 1, x: 500, y: laneY + 26 } }),
+  b(700, { [id]: { y: laneY + 30, o: 0 } }),
+];
+const timeOut = (bubble) => [
+  b(2200, { timer: { n: 10, w: 190, _ease: "linear" } }),
+  b(400, { timer: { cls: "late", fmt: "timed out after {n} s" }, cstat: { o: 1, text: "no response" }, cbub: { o: 1, cls: "", text: bubble } }),
+];
+const arrive = (id, sstat, rows, dbcls = "ok") =>
+  b(500, { [id]: { o: 0 }, sstat: { o: 1, text: sstat }, db: { text: rows, cls: dbcls } });
+
+Anim.start({
+  stage: "packet",
+  scenes: [
+    {
+      key: "request-lost",
+      name: "A. Request lost",
+      intro: "Scenario A: the client places an order with POST /api/orders. Watch what happens when the request never reaches the server.",
+      init: START,
+      steps: [
+        { cap: "The client sends POST /api/orders and starts a timer. It will wait up to 10 seconds for a response.",
+          beats: sendTo("p1", MID, ORDER) },
+        { cap: "Somewhere in the network the request is lost: Wi‑Fi drops, a NAT box forgets the connection, a proxy restarts. TCP retransmits, but it can't help once the connection itself is gone.",
+          beats: loseAt("p1", "x1", REQY) },
+        { cap: "The timer runs out. The client knows only that it got no response. (The server never saw the request, so there are still 0 orders.)",
+          beats: [...timeOut("No response.\nDid my order go through?"), b(300, { db: { cls: "" } })] },
+      ],
+    },
+    {
+      key: "response-lost",
+      name: "B. Response lost",
+      intro: "Scenario B: the same order, but this time the request arrives and the response is lost.",
+      init: START,
+      steps: [
+        { cap: "The client sends POST /api/orders and starts its timer.", beats: sendTo("p1", R, ORDER) },
+        { cap: "The request arrives. The server creates order #1001 and charges the card. TCP has done its job: every byte of the request was delivered.",
+          beats: [arrive("p1", "order #1001 created\ncard charged", ROW1)] },
+        { cap: "The 201 Created response is lost on the way back: the server crashes, the connection resets, or a load balancer times out. TCP's guarantees only hold while the connection is alive.",
+          beats: [b(0, { db: { cls: "" }, sstat: { o: 0 } }), ...replyTo("p2", MID, CREATED, 1000), ...loseAt("p2", "x1", RESPY)] },
+        { cap: "The client times out, exactly as in Scenario A. Same timer, same message, same uncertainty.",
+          beats: timeOut("No response.\nDid my order go through?") },
+        { cap: "From the client's side, A and B look identical. On the server, they are completely different. A timeout means “I don't know,” not “it failed.”",
+          beats: [b(500, { panel: { o: 1, title: "SAME SYMPTOM, DIFFERENT REALITY",
+            text: "                 A: request    B: response\n                    lost          lost\n\nClient sees      timeout       timeout\nServer has       0 orders      1 order\n\nShould the client retry?" } })] },
+      ],
+    },
+    {
+      key: "naive-retry",
+      name: "C. Retry the POST",
+      intro: "Scenario C: the client handles a timeout the obvious way, by sending the POST again.",
+      init: START,
+      steps: [
+        { cap: "As in Scenario B, the request arrives and order #1001 is created…",
+          beats: [...sendTo("p1", R, ORDER, "", 1000), arrive("p1", "order #1001 created\ncard charged", ROW1)] },
+        { cap: "…and the response is lost. The client times out and decides to try again.",
+          beats: [b(0, { db: { cls: "" }, sstat: { o: 0 } }), ...replyTo("p2", MID, CREATED, 900), ...loseAt("p2", "x1", RESPY), ...timeOut("Timed out.\nI'll try again!")] },
+        { cap: "The client retries the POST on a new connection. The server can't know it's a repeat, so it creates order #1002 and charges the card again.",
+          beats: [b(0, { x1: { o: 0 }, cstat: { o: 0 } }), ...sendTo("p3", R, ORDER, "retry"),
+            arrive("p3", "order #1002 created\ncard charged AGAIN", ROW1 + "\n#1002 notebook ×2\n  ↑ duplicate!", "alert")] },
+        { cap: "This time the response gets through. The user sees “Order placed!” once and is charged twice. POST is not idempotent, so retrying it is a gamble. (Retrying a GET, PUT, or DELETE would have been harmless.)",
+          beats: [b(0, { sstat: { o: 0 } }), ...replyTo("p4", L, 'HTTP/1.1 201 Created\n{"id": 1002}'),
+            b(500, { p4: { o: 0 }, timer: { o: 0 }, cstat: { o: 1, text: "201 Created" }, cbub: { o: 1, cls: "good", text: "Order placed!\n(the user has no idea\nthey paid twice)" } })] },
+      ],
+    },
+    {
+      key: "idempotency-key",
+      name: "D. Fix: idempotency key",
+      intro: "Scenario D: the same failure, but the client makes its POST safe to retry by sending an idempotency key.",
+      init: START,
+      steps: [
+        { cap: "Before the first attempt, the client generates a unique key for this order (for example, a UUID) and sends it in an Idempotency-Key header.",
+          beats: [b(400, { cstat: { o: 1, text: "key = 7f3a…\n(one per order)" } }), ...sendTo("p1", R, KEYED)] },
+        { cap: "The server sees a new key, creates order #1001, and saves the response it is about to send under that key.",
+          beats: [arrive("p1", "new key 7f3a\n→ create order", "#1001 notebook ×2\n(key 7f3a → 201)")] },
+        { cap: "The response is lost and the client times out, just like before.",
+          beats: [b(0, { db: { cls: "" }, sstat: { o: 0 }, cstat: { o: 0 } }), ...replyTo("p2", MID, CREATED, 900), ...loseAt("p2", "x1", RESPY), ...timeOut("Timed out.\nRetry, with the SAME key.")] },
+        { cap: "The client retries with the same key. The server finds the key, skips the work, and replays the saved response. Still one order.",
+          beats: [b(0, { x1: { o: 0 }, cstat: { o: 0 } }), ...sendTo("p3", R, KEYED, "retry"),
+            arrive("p3", "seen key 7f3a\n→ replay saved 201", "#1001 notebook ×2\n(key 7f3a → 201)")] },
+        { cap: "The client gets the original 201 Created for order #1001: one order, one charge. The key makes POST idempotent. Module 12 meets the same idea as “at-least-once delivery + deduplication.”",
+          beats: [b(0, { sstat: { o: 0 } }), ...replyTo("p4", L, CREATED),
+            b(500, { p4: { o: 0 }, timer: { o: 0 }, cstat: { o: 1, text: "201 Created\norder #1001" }, cbub: { o: 1, cls: "good", text: "Order placed, once." } })] },
+      ],
+    },
+  ],
+});
+</script>
+</body>
+</html>
