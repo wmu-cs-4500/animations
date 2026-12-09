@@ -211,7 +211,7 @@ const Anim = (() => {
   function runBeat(beat, tok) {
     const set = beat.set || {};
     const tracks = [];
-    let total = 0;
+    let total = REDUCE ? 0 : (beat.dur || 0) / speed;
     for (const id in set) {
       ensure(id);
       const p = set[id];
