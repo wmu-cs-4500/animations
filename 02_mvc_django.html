@@ -109,6 +109,8 @@ svg .mono, svg .pkt text { font-family: ui-monospace, Menlo, Consolas, "Courier 
   .out rect { fill: #fff; stroke: #6f7f8a; stroke-width: 1.5; }
   .out .ttl { font-size: 12px; font-weight: 700; letter-spacing: .06em; fill: var(--muted); }
   .out .t { font: 13px ui-monospace, Menlo, Consolas, monospace; }
+  .out.bad rect { stroke: var(--bad); stroke-width: 3; }
+  .out.good rect { stroke: var(--resp); stroke-width: 3; }
   .panel .t { font-size: 13px; }
   .browser .t { font-size: 13px; font-weight: 700; fill: var(--teal); }
 </style>
@@ -117,7 +119,7 @@ svg .mono, svg .pkt text { font-family: ui-monospace, Menlo, Consolas, "Courier 
 <header>
   <p class="kicker">CS 4500 · Module 2 · Django Essentials · Animation</p>
   <h1>Model–View–Controller in Django</h1>
-  <p class="sub">Follow one request through the four places it touches, and see which MVC job each one does.</p>
+  <p class="sub">Follow one request through the four places it touches, and see which MVC job each one does. Scenario D shows why retrying a PUT is safe and retrying a POST isn’t.</p>
 </header>
 <main class="anim">
   <svg class="stage" viewBox="0 0 1000 520" role="img" aria-label="Animated diagram: a browser, Django's urls.py and views.py (the controller), models.py and the database (the model), and templates (the view). The caption below describes each step.">
@@ -564,6 +566,8 @@ function send(chip, from, to, text, cls = "", dur = 1000) {
     b(250, { [chip]: { o: 0 } }),
   ];
 }
+// Scenario D never uses the template: keep it greyed out.
+const focusD = (id, cls) => Object.assign(focus(id, cls), { tmpl: { cls: "skip" } });
 const code = (title, text) => ({ code: { o: 1, title, text } });
 const merge = (...sets) => Object.assign({}, ...sets);
 
@@ -585,6 +589,38 @@ const TEMPLATE = `{% extends "studyhall/base.html" %}
   <h1>{{ group.name }}</h1>
   <p>Up to {{ group.max_size }} members</p>
 {% endblock %}`;
+
+const PUT_VIEW = `@require_http_methods(["PUT"])
+def put_group(request, group_id):
+    data = json.loads(request.body)    # no request.PUT in Django
+    group, created = Group.objects.update_or_create(
+        pk=group_id, defaults={"name": data["name"],
+                               "max_size": data["max_size"]})
+    return JsonResponse(data, status=201 if created else 200)`;
+const PUT_SQL = `BEGIN;
+SELECT … FROM "studyhall_group"
+ WHERE "id" = 7 FOR UPDATE;
+UPDATE "studyhall_group"
+   SET "name" = 'Algorithms', "max_size" = 8
+ WHERE "id" = 7;
+COMMIT;`;
+const POST_VIEW = `@require_http_methods(["POST"])
+def create_group(request):
+    data = json.loads(request.body)
+    group = Group.objects.create(name=data["name"],
+                                 max_size=data["max_size"])
+    return JsonResponse({"id": group.id}, status=201)`;
+const SUMMARY = `PUT /v1/groups/7  sets the state the client sent,
+                  so a second try changes nothing
+POST /v1/groups   creates a row each time it runs
+Not idempotent:   create(), F("count") + 1, sending email
+Fix for POST:     an idempotency key (Module 1, Fallacy #1)
+Two editors:      ETag + If-Match → 412 (@condition)`;
+const HDR = "id  name         max\n──  ───────────  ───\n";
+const TABLE0 = HDR + "7   Algorithms   10";
+const TABLE_PUT = HDR + "7   Algorithms    8";
+const TABLE_POST1 = TABLE_PUT + "\n8   Databases     6";
+const TABLE_POST2 = TABLE_POST1 + "\n9   Databases     6";
 
 Anim.start({
   scenes: [
@@ -690,6 +726,59 @@ def group_detail(request, group_id):
         { cap: "This is why MVC keeps the jobs apart: each kind of change has one obvious place to go, and the other files stay untouched.",
           beats: [b(500, merge(focus("browser"), { tmpl: { cls: "" }, browser: { cls: "", text: "" }, out: { o: 0 }, code: { o: 1, title: "WHERE A CHANGE GOES",
             text: "Groups may now hold 12 members  → models.py only\nRedesign the group page         → the template only\nA new URL, /groups/7/members    → urls.py + views.py\nReturn 422 instead of 409       → views.py only" } }))] },
+      ],
+    },
+    {
+      key: "put",
+      name: "D. Retrying a PUT vs. a POST",
+      intro: "Scenario D: HTTP says PUT is idempotent (doing it twice has the same effect as doing it once) and POST isn't. Django doesn't enforce that; the view's code does. Watch what a retry after a lost response does to the database in each case.",
+      init: { tmpl: { cls: "skip" }, out: { o: 1, title: "studyhall_group TABLE", text: TABLE0 } },
+      steps: [
+        { cap: "A client sends PUT /v1/groups/7 with the whole group in the body: “make group 7 look exactly like this.” urls.py routes it to put_group. Django has no request.PUT, so the view parses request.body itself.",
+          beats: [b(0, merge(focusD("browser"), { tmpl: { cls: "skip" }, browser: { cls: "active", text: "PUT /v1/groups/7\nmax_size: 8" },
+              code: { o: 1, title: "THE REQUEST", text: 'PUT /v1/groups/7 HTTP/1.1\nContent-Type: application/json\n\n{"name": "Algorithms", "max_size": 8}' } })),
+            ...send("c1", "browser", "urls", "PUT /v1/groups/7", "", 800), b(0, focusD("urls")),
+            ...send("c1", "urls", "views", "put_group(request,\n  group_id=7)", "", 800),
+            b(300, merge(focusD("views"), code("views.py", PUT_VIEW)))] },
+        { cap: "update_or_create sets group 7's fields to the values the client sent: not “add 2” or “append”, but “these are the values.” Group 7 had max_size 10; now it has 8.",
+          beats: [...send("c1", "views", "models", "update_or_create(\n  pk=7, defaults=…)", "", 900), b(0, focusD("models")),
+            ...send("c1", "models", "db", "UPDATE … SET\n  max_size = 8", "", 800),
+            b(300, merge(focusD("db"), code("SQL THE ORM SENDS (PostgreSQL)", PUT_SQL), { out: { text: TABLE_PUT, cls: "good" } }))] },
+        { cap: "The view returns 200 OK, but the response is lost on the way back (a Wi‑Fi drop). The client's timeout fires. It can't tell whether the update happened, so it retries.",
+          beats: [b(0, merge(focusD("views"), { out: { cls: "" } })), ...send("c1", "db", "views", "saved", "back", 700),
+            b(0, { c1: { x: 285, y: 290, o: 1, text: "HTTP/1.1 200 OK", cls: "back" } }),
+            b(700, { c1: { x: 175, y: 215 } }),
+            b(0, { c1: { cls: "bad", text: "200 OK\n✕ lost on the way" } }),
+            b(700, { c1: { o: 0 } }),
+            b(300, merge(focusD("browser", "bad"), { browser: { cls: "bad", text: "no response…\ntimed out: retry" } }))] },
+        { cap: "The retry sends the identical PUT. The view runs again and sets max_size to 8 again: the row is exactly what it was after the first try. Retrying a PUT is safe, so the client gets its 200 and moves on.",
+          beats: [b(0, merge(focusD("browser"), { browser: { cls: "active", text: "PUT /v1/groups/7\n(retry)" } })),
+            ...send("c1", "browser", "views", "PUT /v1/groups/7\n(same body)", "", 900), b(0, focusD("views")),
+            ...send("c1", "views", "db", "UPDATE … SET\n  max_size = 8", "", 900),
+            b(300, merge(focusD("db"), { out: { text: TABLE_PUT + "\n\nretry: same row,\nsame values ✓", cls: "good" } })),
+            ...send("c1", "db", "browser", "HTTP/1.1 200 OK", "back", 1000),
+            b(300, merge(focusD("browser"), { browser: { cls: "active", text: "200 OK" } }))] },
+        { cap: "Now POST /v1/groups, which creates a group. The server picks the new id, so the request doesn't name a resource. The INSERT makes group 8, and again the 201 response is lost.",
+          beats: [b(0, merge(focusD("browser"), { out: { cls: "", text: TABLE_PUT }, browser: { cls: "active", text: "POST /v1/groups\nDatabases" } })),
+            ...send("c1", "browser", "urls", "POST /v1/groups", "", 700), b(0, focusD("urls")),
+            ...send("c1", "urls", "views", "create_group(\n  request)", "", 700),
+            b(300, merge(focusD("views"), code("views.py", POST_VIEW))), b(1000, {}),
+            ...send("c1", "views", "db", "INSERT INTO\n  studyhall_group …", "", 900),
+            b(300, merge(focusD("db"), { out: { text: TABLE_POST1 } })),
+            b(0, { c1: { x: 285, y: 290, o: 1, text: "HTTP/1.1 201 Created", cls: "back" } }),
+            b(700, { c1: { x: 175, y: 215 } }),
+            b(0, { c1: { cls: "bad", text: "201 Created\n✕ lost on the way" } }),
+            b(700, { c1: { o: 0 } }),
+            b(300, merge(focusD("browser", "bad"), { browser: { cls: "bad", text: "no response…\ntimed out: retry" } }))] },
+        { cap: "The retry runs create() again, and the database makes group 9: a second “Databases” group. Each POST adds a row, so a retry after a lost response creates a duplicate.",
+          beats: [b(0, merge(focusD("browser"), { browser: { cls: "active", text: "POST /v1/groups\n(retry)" } })),
+            ...send("c1", "browser", "views", "POST /v1/groups\n(same body)", "", 900), b(0, focusD("views")),
+            ...send("c1", "views", "db", "INSERT INTO\n  studyhall_group …", "", 900),
+            b(300, merge(focusD("db", "bad"), { out: { text: TABLE_POST2 + "\n\nretry: a second\nDatabases group ✕", cls: "bad" } })),
+            ...send("c1", "db", "browser", "HTTP/1.1 201 Created", "back", 1000),
+            b(300, merge(focusD("browser", "bad"), { browser: { cls: "bad", text: "201 Created\n(but 2 groups)" } }))] },
+        { cap: "Idempotency comes from what the view does, not from the method name: a PUT view that adds 1 to a counter isn't idempotent either. And idempotent doesn't mean safe from two editors at once; that needs a version check (an ETag) and a 412.",
+          beats: [b(500, merge(focusD("browser"), { browser: { cls: "", text: "" }, code: { o: 1, title: "WHAT MAKES A RETRY SAFE", text: SUMMARY } }))] },
       ],
     },
   ],
