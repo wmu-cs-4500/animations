@@ -132,9 +132,9 @@ svg .mono, svg .pkt text { font-family: ui-monospace, Menlo, Consolas, "Courier 
 </head>
 <body>
 <header>
-  <p class="kicker">CS 4500 · Module 2 · Django Essentials · Animation</p>
+  <p class="kicker">CS 4500 · Module 9 · Middleware and Request Pipelines · Animation</p>
   <h1>Cross-site request forgery (CSRF), and how Django stops it</h1>
-  <p class="sub">A page on another site makes Alice’s browser send a request to StudyHall, and the browser adds her session cookie. See the attack, then Django’s token and Origin checks, then the SameSite cookie layer.</p>
+  <p class="sub">A page on another site makes Alice’s browser send a request to StudyHall, and the browser adds her session cookie. See the attack, then how CsrfViewMiddleware, one step in Django’s middleware pipeline, refuses it before the view runs, then the SameSite cookie layer.</p>
 </header>
 <main class="anim">
   <svg class="stage" viewBox="0 0 1000 520" role="img" aria-label="Animated diagram: Alice's browser with its address bar, current page and cookies on the left; the studyhall.example Django server with CsrfViewMiddleware, a view and group 7's data on the right; the attacker's site evil.example below it; and a panel showing the HTTP or code involved. The caption below describes each step.">
@@ -738,7 +738,7 @@ You      GET and HEAD never change data: use @require_POST
 
 APIs that use a bearer token in an Authorization header
 (Module 13) aren't open to CSRF: browsers don't add that
-header on their own. Module 14 opens CsrfViewMiddleware.`)))] },
+header on their own. Module 14 returns to CSRF.`)))] },
       ],
     },
   ],
