@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSRF, and how Django stops it · CS 4500</title>
+<style>
+:root {
+  --teal: #1C7293; --ink: #1A1A1A; --muted: #55606a; --rule: #d6dce1; --tint: #F2F7F9;
+  --req: #1C7293; --resp: #2E7D32; --bad: #C62828; --retry: #6A4C93; --warn: #8A5300;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: #fff;
+  font: 400 1.05rem/1.5 Calibri, "Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
+header { border-bottom: 3px solid var(--rule); padding: 14px 24px 10px; }
+.kicker { margin: 0; color: var(--teal); font-weight: 700; font-size: .9rem; letter-spacing: .05em; text-transform: uppercase; }
+h1 { margin: 2px 0 0; font: 700 1.75rem/1.25 "Noto Serif", Georgia, "Times New Roman", serif; }
+.sub { margin: 4px 0 0; color: var(--muted); }
+main.anim { max-width: 1180px; margin: 0 auto; padding: 14px 20px 40px; }
+button, select { font: inherit; font-size: .95rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.tabs button { border: 1px solid var(--teal); background: #fff; color: var(--teal); border-radius: 18px; padding: 5px 14px; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--teal); color: #fff; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.controls button { border: 1px solid #9fb0bb; background: #fff; border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+.controls button.primary { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 700; }
+.controls button:disabled { opacity: .45; cursor: default; }
+.controls label { margin-left: 6px; color: var(--muted); }
+.stepnum { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+button:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #f0a500; outline-offset: 2px; }
+svg.stage { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 10px; background: #fff; }
+.caption { min-height: 4.6em; margin: 12px 0 6px; padding: 10px 16px; font-size: 1.2rem; line-height: 1.45;
+  background: var(--tint); border-left: 6px solid var(--teal); border-radius: 4px; }
+.keys { margin: 4px 0 14px; color: var(--muted); font-size: .9rem; }
+kbd { font: .85em ui-monospace, Menlo, Consolas, monospace; border: 1px solid #b9c3ca; border-radius: 4px; padding: 0 4px; background: #f7f9fa; }
+.transcript { border-top: 1px solid var(--rule); padding-top: 8px; }
+.transcript summary { cursor: pointer; color: var(--teal); font-weight: 700; }
+.transcript h3 { margin: 14px 0 4px; font-size: 1.05rem; }
+.transcript ol { margin-top: 4px; } .transcript li { margin-bottom: 4px; max-width: 80ch; }
+
+/* ---- SVG ---- */
+svg text { white-space: pre; font-family: Calibri, "Segoe UI", system-ui, -apple-system, Arial, sans-serif; fill: var(--ink); }
+svg .mono, svg .pkt text { font-family: ui-monospace, Menlo, Consolas, "Courier New", monospace; }
+.wire { stroke: #9aa7b0; stroke-width: 3; stroke-dasharray: 2 6; stroke-linecap: round; }
+.router { fill: #fff; stroke: #9aa7b0; stroke-width: 2; }
+.netlabel { fill: var(--muted); font-size: 15px; font-style: italic; }
+.node { fill: #EAF4F8; stroke: var(--teal); stroke-width: 2.5; }
+.nodettl { font-size: 21px; font-weight: 700; }
+.nodesub { fill: var(--muted); font-size: 14px; }
+.stat { font-size: 14px; font-weight: 700; fill: var(--teal); }
+.pkt rect { fill: var(--req); }
+.pkt text { fill: #fff; font-size: 13px; }
+.pkt.resp rect { fill: var(--resp); }
+.pkt.retry rect { fill: var(--retry); }
+.pkt.lost rect { fill: var(--bad); }
+.pkt.dim rect { fill: #8d99a2; }
+.pkt.small rect { fill: #4b8fab; }
+.xmark circle { fill: #fff; stroke: var(--bad); stroke-width: 3; }
+.xmark path { stroke: var(--bad); stroke-width: 4; stroke-linecap: round; }
+.xmark text { fill: var(--bad); font-weight: 700; font-size: 14px; }
+.clock text { font-size: 24px; font-weight: 700; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.timer text { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.timer .track { fill: #e3e8ec; } .timer .bar { fill: var(--teal); }
+.timer .tick { stroke: var(--bad); stroke-width: 2; } .timer .ticklbl { font-size: 11px; font-weight: 400; fill: var(--bad); }
+.timer.late text { fill: var(--bad); } .timer.late .bar { fill: var(--bad); }
+.bubble path { fill: #FFF8E6; stroke: var(--warn); stroke-width: 1.5; }
+.bubble text { font-size: 14px; fill: #4a3000; }
+.bubble.good path { fill: #EAF6EB; stroke: var(--resp); } .bubble.good text { fill: #1e4d21; }
+.db .cyl { fill: #F4F6F8; stroke: #6f7f8a; stroke-width: 2; }
+.db .ttl { font-size: 14px; font-weight: 700; fill: var(--muted); }
+.db .t { font-size: 13px; }
+.db.alert .cyl { stroke: var(--bad); stroke-width: 3; fill: #FDECEC; }
+.db.ok .cyl { stroke: var(--resp); stroke-width: 3; fill: #EAF6EB; }
+.panel rect { fill: #1f2a30; }
+.panel .ttl { fill: #9fd3e6; font-size: 13px; font-weight: 700; letter-spacing: .05em; }
+.panel .t { fill: #f2f2f2; font-size: 14px; }
+.note rect { fill: var(--tint); stroke: var(--teal); stroke-width: 2; }
+.note .ttl { font-size: 17px; font-weight: 700; fill: var(--teal); }
+.note .t { font-size: 15px; }
+.seq-ttl { font-size: 18px; font-weight: 700; }
+.seq-clock { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.seq-actor rect { fill: #EAF4F8; stroke: var(--teal); stroke-width: 2; }
+.seq-actor text { font-size: 14px; font-weight: 700; }
+.lifeline { stroke: #9aa7b0; stroke-width: 2; stroke-dasharray: 5 5; }
+.arr-req { stroke: var(--req); stroke-width: 2.2; }
+.arr-resp { stroke: var(--resp); stroke-width: 2.2; }
+.seq-lbl { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.seq-lbl.resp { fill: var(--resp); }
+.divider { stroke: var(--rule); stroke-width: 2; }
+.big-note .t { font-size: 17px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+<style>
+  .box > rect.frame { fill: #EAF4F8; stroke: var(--teal); stroke-width: 2; }
+  .box .name { font: 700 15px ui-monospace, Menlo, Consolas, monospace; }
+  .box .sub, .box .t { font-size: 12.5px; fill: var(--muted); }
+  .box .ttl { font: 700 15px ui-monospace, Menlo, Consolas, monospace; fill: #1a1a1a; }
+  .box.active > rect.frame { fill: #FFF1D0; stroke: #B26A00; stroke-width: 3.5; }
+  .box.good > rect.frame { fill: #E8F5E9; stroke: var(--resp); stroke-width: 3.5; }
+  .box.bad > rect.frame { fill: #FDECEC; stroke: var(--bad); stroke-width: 3.5; }
+  .box.skip > rect.frame { fill: #f3f4f5; stroke: #b7c0c6; stroke-dasharray: 5 4; }
+  .box.skip .name, .box.skip .t, .box.skip .ttl { fill: #9aa5ad; }
+  .site > rect.frame { fill: none; stroke: #6f7f8a; stroke-width: 2; }
+  .site .sitename { font-size: 16px; font-weight: 700; fill: #1a1a1a; }
+  .site .sitesub { font-size: 12.5px; fill: var(--muted); }
+  .evil > rect.frame { fill: #FBEFF2; stroke: var(--bad); stroke-width: 2; }
+  .evil.active > rect.frame { fill: #FDECEC; stroke-width: 3.5; }
+  .chrome { fill: #d5e6ee; stroke: var(--teal); stroke-width: 2; }
+  .addr rect { fill: #fff; stroke: #9fb3bf; }
+  .addr .t { font: 12px ui-monospace, Menlo, Consolas, monospace; fill: #1a1a1a; }
+  .page rect { fill: #fff; stroke: #c9d3d9; }
+  .page .ttl { font-size: 14px; font-weight: 700; fill: var(--teal); }
+  .page .t { font-size: 12.5px; fill: #1a1a1a; }
+  .page.evilpage rect { fill: #FFF6F7; stroke: var(--bad); }
+  .page.evilpage .ttl { fill: var(--bad); }
+  .jar rect { fill: #FFF9EC; stroke: #B26A00; stroke-width: 1.5; }
+  .jar .ttl { font-size: 11px; font-weight: 700; letter-spacing: .06em; fill: #8a5200; }
+  .jar .t { font: 12px ui-monospace, Menlo, Consolas, monospace; fill: #1a1a1a; }
+  .jar.active rect { fill: #FFE8B0; stroke-width: 3; }
+  .msgs rect { fill: #fff; stroke: #6f7f8a; stroke-width: 1.5; }
+  .msgs .ttl { font-size: 11px; font-weight: 700; letter-spacing: .06em; fill: var(--muted); }
+  .msgs .t { font: 12px ui-monospace, Menlo, Consolas, monospace; fill: #1a1a1a; }
+  .msgs.bad rect { stroke: var(--bad); stroke-width: 3; }
+  .msgs.good rect { stroke: var(--resp); stroke-width: 3; }
+  .chip rect { fill: var(--req); }
+  .chip text { fill: #fff; font: 12px ui-monospace, Menlo, Consolas, monospace; }
+  .chip.back rect { fill: var(--resp); }
+  .chip.bad rect { fill: var(--bad); }
+  .panel .t { font-size: 13px; }
+  .legend { font-size: 12.5px; fill: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <p class="kicker">CS 4500 · Module 2 · Django Essentials · Animation</p>
+  <h1>Cross-site request forgery (CSRF), and how Django stops it</h1>
+  <p class="sub">A page on another site makes Alice’s browser send a request to StudyHall, and the browser adds her session cookie. See the attack, then Django’s token and Origin checks, then the SameSite cookie layer.</p>
+</header>
+<main class="anim">
+  <svg class="stage" viewBox="0 0 1000 520" role="img" aria-label="Animated diagram: Alice's browser with its address bar, current page and cookies on the left; the studyhall.example Django server with CsrfViewMiddleware, a view and group 7's data on the right; the attacker's site evil.example below it; and a panel showing the HTTP or code involved. The caption below describes each step.">
+    <!-- Alice's browser -->
+    <g id="browser" data-a data-o="1" class="site">
+      <rect class="frame" x="20" y="20" width="310" height="282" rx="10"/>
+      <rect class="chrome" x="20" y="20" width="310" height="26" rx="10"/>
+      <text class="sitename" x="34" y="39" style="font-size:13px">Alice’s browser</text>
+    </g>
+    <g id="addr" data-a data-o="1" class="addr"><rect x="30" y="52" width="290" height="24" rx="5"/><text class="t" x="40" y="69"></text></g>
+    <g id="page" data-a data-o="1" class="page">
+      <rect x="30" y="84" width="290" height="118" rx="5"/>
+      <text class="ttl" x="40" y="104"></text>
+      <text class="t" x="40" y="124" data-lh="1.35em"></text>
+    </g>
+    <g id="jar" data-a data-o="1" class="jar">
+      <rect x="30" y="210" width="290" height="84" rx="6"/>
+      <text class="ttl" x="40" y="228">COOKIES THE BROWSER HOLDS</text>
+      <text class="t" x="40" y="248" data-lh="1.35em"></text>
+    </g>
+    <!-- StudyHall server -->
+    <g id="sh" data-a data-o="1" class="site">
+      <rect class="frame" x="640" y="20" width="340" height="282" rx="10"/>
+      <text class="sitename" x="654" y="44">studyhall.example</text>
+      <text class="sitesub" x="966" y="44" text-anchor="end">Django</text>
+    </g>
+    <g id="mw" data-a data-o="1" class="box">
+      <rect class="frame" x="655" y="56" width="310" height="62" rx="8"/>
+      <text class="name" x="810" y="80" text-anchor="middle">CsrfViewMiddleware</text>
+      <text class="t" x="810" y="102" text-anchor="middle"></text>
+    </g>
+    <g id="view" data-a data-o="1" class="box">
+      <rect class="frame" x="655" y="128" width="310" height="58" rx="8"/>
+      <text class="ttl" x="810" y="152" text-anchor="middle">post_message view</text>
+      <text class="t" x="810" y="173" text-anchor="middle"></text>
+    </g>
+    <g id="msgs" data-a data-o="1" class="msgs">
+      <rect x="655" y="196" width="310" height="96" rx="6"/>
+      <text class="ttl" x="667" y="214">GROUP 7 MESSAGES</text>
+      <text class="t" x="667" y="234" data-lh="1.35em"></text>
+    </g>
+    <!-- the attacker's site -->
+    <g id="evil" data-a data-o="1" class="site evil">
+      <rect class="frame" x="640" y="326" width="340" height="86" rx="10"/>
+      <text class="sitename" x="810" y="360" text-anchor="middle" style="fill:#C62828">evil.example</text>
+      <text class="sitesub" x="810" y="384" text-anchor="middle">the attacker’s site</text>
+    </g>
+    <text class="legend" x="810" y="440" text-anchor="middle">Blue: a request · green: a response</text>
+    <text class="legend" x="810" y="460" text-anchor="middle">red: a forged request or a refusal</text>
+    <!-- HTTP / code panel -->
+    <g id="code" data-a class="panel">
+      <rect x="20" y="318" width="600" height="196" rx="8"/>
+      <text class="ttl" x="34" y="340"></text>
+      <text class="t mono" x="34" y="364" data-lh="1.32em"></text>
+    </g>
+    <!-- moving messages -->
+    <g id="c1" data-a class="chip"><rect x="-95" y="-23" width="190" height="46" rx="8"/><text class="t" x="-86" y="-5"></text></g>
+  </svg>
+</main>
+<script>
+"use strict";
+/* CS 4500 step-through animation engine.
+   A page calls Anim.start({scenes}). Each scene: {name, intro, init, steps, setup?}.
+   A step is {cap, beats}; a beat is {dur, set: {elementId: {prop: value, ...}}}.
+   Numeric props tween (x, y, s, o, len, w, n); the rest are set at the beat's start
+   (text, title, cls, fmt). Per element, _dur/_delay/_ease override the beat's timing. */
+const Anim = (() => {
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const REDUCE = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const NUMERIC = ["x", "y", "s", "o", "len", "w", "n"];
+  const els = new Map();
+  let state = {};
+  let scenes = [], scene = null, sceneIdx = 0;
+  let cur = 0, animating = null, token = 0, playing = false, speed = 1;
+  let svg, dyn, ui = {};
+
+  // ---------- helpers for pages ----------
+  const b = (dur, set) => ({ dur, set });
+  const show = (...ids) => Object.fromEntries(ids.map((id) => [id, { o: 1 }]));
+  function node(tag, attrs, parent, text) {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    (parent || dyn).appendChild(e);
+    return e;
+  }
+
+  // ---------- element registry ----------
+  function linesOf(t) {
+    const spans = t.querySelectorAll("tspan");
+    return spans.length ? [...spans].map((s) => s.textContent).join("\n") : t.textContent;
+  }
+  function register(el) {
+    const d = el.dataset;
+    const base = {
+      x: +(d.x || 0), y: +(d.y || 0), s: 1, o: d.o !== undefined ? +d.o : 0,
+      len: d.len !== undefined ? +d.len : 1, w: +(d.w || 0), n: +(d.n || 0), cls: "",
+    };
+    const t = el.querySelector(".t") || (el.tagName === "text" ? el : null);
+    if (t) base.text = linesOf(t);
+    const ttl = el.querySelector(".ttl");
+    if (ttl) base.title = ttl.textContent;
+    const num = el.querySelector(".num");
+    if (num) { base.fmt = num.dataset.fmt || "{n}"; base.dec = +(num.dataset.dec || 0); }
+    if (el.tagName === "line") {
+      el._full = ["x1", "y1", "x2", "y2"].map((a) => +el.getAttribute(a));
+    }
+    el._baseClass = el.getAttribute("class") || "";
+    els.set(el.id, { el, base });
+  }
+  function setText(t, str) {
+    while (t.firstChild) t.removeChild(t.firstChild);
+    const x = t.getAttribute("x") || 0;
+    String(str).split("\n").forEach((line, i) => {
+      const s = document.createElementNS(SVGNS, "tspan");
+      s.setAttribute("x", x);
+      if (i) s.setAttribute("dy", t.dataset.lh || "1.35em");
+      s.textContent = line === "" ? " " : line;
+      t.appendChild(s);
+    });
+  }
+  function render(id) {
+    const rec = els.get(id), p = state[id];
+    if (!rec || !p) return;
+    const el = rec.el;
+    if (el.tagName === "line") {
+      const [x1, y1, x2, y2] = el._full;
+      el.setAttribute("x2", x1 + (x2 - x1) * p.len);
+      el.setAttribute("y2", y1 + (y2 - y1) * p.len);
+    } else {
+      el.setAttribute("transform", `translate(${p.x} ${p.y})` + (p.s !== 1 ? ` scale(${p.s})` : ""));
+    }
+    el.style.opacity = Math.max(0, Math.min(1, p.o));
+    el.style.visibility = p.o <= 0.001 ? "hidden" : "visible";
+    el.setAttribute("class", (rec.el._baseClass + " " + (p.cls || "")).trim());
+    if (p.text !== undefined && el._shown !== p.text) {
+      const t = el.querySelector(".t") || (el.tagName === "text" ? el : null);
+      if (t) setText(t, p.text);
+      el._shown = p.text;
+    }
+    if (p.title !== undefined) {
+      const ttl = el.querySelector(".ttl");
+      if (ttl && ttl.textContent !== p.title) ttl.textContent = p.title;
+    }
+    const num = el.querySelector(".num");
+    if (num) num.textContent = p.fmt.replace("{n}", p.n.toFixed(p.dec));
+    const bar = el.querySelector(".bar");
+    if (bar) bar.setAttribute("width", Math.max(0, p.w));
+  }
+  function renderAll() { for (const id of els.keys()) render(id); }
+  function ensure(id) {
+    if (!els.has(id)) throw new Error("Animation: no element with id " + id);
+  }
+  function applyFinal(set) {
+    for (const id in set) {
+      ensure(id);
+      for (const k in set[id]) if (k[0] !== "_") state[id][k] = set[id][k];
+    }
+  }
+  function reset() {
+    state = {};
+    for (const [id, { base }] of els) state[id] = { ...base };
+    applyFinal(scene.init || {});
+  }
+
+  // ---------- tweening ----------
+  const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
+  function runBeat(beat, tok) {
+    const set = beat.set || {};
+    const tracks = [];
+    let total = REDUCE ? 0 : (beat.dur || 0) / speed;
+    for (const id in set) {
+      ensure(id);
+      const p = set[id];
+      const dur = REDUCE ? 0 : (p._dur !== undefined ? p._dur : beat.dur || 0) / speed;
+      const delay = REDUCE ? 0 : (p._delay || 0) / speed;
+      const lin = (p._ease || beat.ease) === "linear";
+      const tr = { id, dur, delay, lin, from: {}, to: {}, started: false, discrete: {} };
+      for (const k in p) {
+        if (k[0] === "_") continue;
+        if (NUMERIC.includes(k)) { tr.to[k] = p[k]; } else { tr.discrete[k] = p[k]; }
+      }
+      total = Math.max(total, delay + dur);
+      tracks.push(tr);
+    }
+    return new Promise((resolve) => {
+      const t0 = performance.now();
+      const frame = (now) => {
+        if (tok !== token) return resolve(false);
+        const t = now - t0;
+        for (const tr of tracks) {
+          if (t < tr.delay) continue;
+          if (!tr.started) {
+            tr.started = true;
+            Object.assign(state[tr.id], tr.discrete);
+            for (const k in tr.to) tr.from[k] = state[tr.id][k];
+          }
+          let u = tr.dur <= 0 ? 1 : Math.min(1, (t - tr.delay) / tr.dur);
+          u = tr.lin ? u : ease(u);
+          for (const k in tr.to) state[tr.id][k] = tr.from[k] + (tr.to[k] - tr.from[k]) * u;
+          render(tr.id);
+        }
+        if (t < total) requestAnimationFrame(frame); else resolve(true);
+      };
+      requestAnimationFrame(frame);
+    });
+  }
+
+  // ---------- navigation ----------
+  function caption(text) { ui.caption.textContent = text; }
+  function updateUI() {
+    const n = scene.steps.length;
+    const shown = animating !== null ? animating + 1 : cur;
+    ui.stepnum.textContent = `Step ${shown} of ${n}`;
+    ui.back.disabled = shown === 0;
+    ui.next.disabled = cur >= n && animating === null;
+    ui.play.textContent = playing ? "❚❚ Pause" : "▶ Play all";
+    ui.play.setAttribute("aria-pressed", playing ? "true" : "false");
+  }
+  function goTo(k) {
+    token++;
+    animating = null;
+    k = Math.max(0, Math.min(scene.steps.length, k));
+    reset();
+    for (let i = 0; i < k; i++) for (const beat of scene.steps[i].beats) applyFinal(beat.set || {});
+    renderAll();
+    cur = k;
+    caption(k === 0 ? scene.intro : scene.steps[k - 1].cap);
+    updateUI();
+  }
+  async function next() {
+    if (animating !== null) { goTo(animating + 1); return true; }
+    if (cur >= scene.steps.length) return false;
+    const k = cur, tok = ++token;
+    animating = k;
+    caption(scene.steps[k].cap);
+    updateUI();
+    for (const beat of scene.steps[k].beats) {
+      if (!(await runBeat(beat, tok))) return false;
+    }
+    if (tok !== token) return false;
+    animating = null;
+    cur = k + 1;
+    updateUI();
+    return true;
+  }
+  function back() {
+    stop();
+    goTo(animating !== null ? animating : cur - 1);
+  }
+  function stop() { playing = false; if (scene) updateUI(); }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function play() {
+    if (playing) { stop(); return; }
+    if (cur >= scene.steps.length) goTo(0);
+    playing = true;
+    updateUI();
+    while (playing && cur < scene.steps.length) {
+      const before = sceneIdx;
+      const ok = await next();
+      if (!ok || !playing || before !== sceneIdx) break;
+      const cap = scene.steps[cur - 1].cap;
+      const read = REDUCE ? 4000 : 1800 + cap.length * 38;
+      const t0 = performance.now();
+      while (playing && performance.now() - t0 < read / speed && cur < scene.steps.length) await sleep(100);
+    }
+    playing = false;
+    updateUI();
+  }
+  function setScene(i) {
+    stop();
+    token++;
+    sceneIdx = i;
+    scene = scenes[i];
+    for (const e of dyn.querySelectorAll("[data-a]")) els.delete(e.id);
+    while (dyn.firstChild) dyn.removeChild(dyn.firstChild);
+    if (scene.setup) scene.setup();
+    for (const e of dyn.querySelectorAll("[data-a]")) register(e);
+    ui.tabs.querySelectorAll("button").forEach((btn, j) => {
+      btn.setAttribute("aria-selected", j === i ? "true" : "false");
+      btn.tabIndex = j === i ? 0 : -1;
+    });
+    goTo(0);
+  }
+
+  // ---------- page chrome ----------
+  function buildUI(root) {
+    const html = `
+      <div class="tabs" role="tablist" aria-label="Scenarios"></div>
+      <div class="controls">
+        <button type="button" data-act="restart" title="Restart (Home)">⏮ Restart</button>
+        <button type="button" data-act="back" title="Back (←)">◀ Back</button>
+        <button type="button" data-act="next" class="primary" title="Next (→ or Space)">Next ▶</button>
+        <button type="button" data-act="play" title="Play all (P)" aria-pressed="false">▶ Play all</button>
+        <label>Speed <select data-act="speed">
+          <option value="0.5">0.5×</option><option value="1" selected>1×</option>
+          <option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+        <span class="stepnum" aria-live="off"></span>
+      </div>`;
+    root.insertAdjacentHTML("afterbegin", html);
+    root.insertAdjacentHTML("beforeend",
+      `<p class="caption" role="status" aria-live="polite"></p>
+       <p class="keys">Keyboard: <kbd>→</kbd> or <kbd>Space</kbd> next, <kbd>←</kbd> back, <kbd>Home</kbd> restart, <kbd>P</kbd> play/pause.</p>
+       <details class="transcript"><summary>Text version (every step of every scenario)</summary><div></div></details>`);
+    ui.tabs = root.querySelector(".tabs");
+    ui.caption = root.querySelector(".caption");
+    ui.stepnum = root.querySelector(".stepnum");
+    ui.back = root.querySelector('[data-act="back"]');
+    ui.next = root.querySelector('[data-act="next"]');
+    ui.play = root.querySelector('[data-act="play"]');
+    root.querySelector('[data-act="restart"]').onclick = () => { stop(); goTo(0); };
+    ui.back.onclick = back;
+    ui.next.onclick = () => { stop(); next(); };
+    ui.play.onclick = play;
+    root.querySelector('[data-act="speed"]').onchange = (e) => { speed = +e.target.value; };
+    scenes.forEach((sc, i) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("role", "tab");
+      btn.textContent = sc.name;
+      btn.onclick = () => setScene(i);
+      ui.tabs.appendChild(btn);
+    });
+    if (scenes.length < 2) ui.tabs.hidden = true;
+    const tr = root.querySelector(".transcript div");
+    for (const sc of scenes) {
+      if (scenes.length > 1) { const h = document.createElement("h3"); h.textContent = sc.name; tr.appendChild(h); }
+      const p = document.createElement("p"); p.textContent = sc.intro; tr.appendChild(p);
+      const ol = document.createElement("ol");
+      for (const st of sc.steps) { const li = document.createElement("li"); li.textContent = st.cap; ol.appendChild(li); }
+      tr.appendChild(ol);
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.target.closest && e.target.closest("select, input, textarea, summary")) return;
+      if (e.key === "ArrowRight" || (e.key === " " && !e.target.closest("button"))) { e.preventDefault(); stop(); next(); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); back(); }
+      else if (e.key === "Home") { e.preventDefault(); stop(); goTo(0); }
+      else if (e.key === "p" || e.key === "P") { play(); }
+      else if (e.target.getAttribute && e.target.getAttribute("role") === "tab" && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        const j = (sceneIdx + (e.key === "ArrowDown" ? 1 : scenes.length - 1)) % scenes.length;
+        setScene(j); ui.tabs.children[j].focus();
+      }
+    });
+  }
+
+  function start(opts) {
+    scenes = opts.scenes;
+    svg = document.querySelector("svg.stage");
+    if (opts.stage === "packet") svg.insertAdjacentHTML("afterbegin", packetStage());
+    dyn = svg.querySelector("#dyn") || node("g", { id: "dyn" }, svg);
+    for (const e of svg.querySelectorAll("[data-a]")) register(e);
+    buildUI(document.querySelector(".anim"));
+    const want = new URLSearchParams(location.search).get("scene");
+    const idx = scenes.findIndex((s) => s.key === want);
+    setScene(idx >= 0 ? idx : 0);
+    const step = parseInt(new URLSearchParams(location.search).get("step"), 10);
+    if (step > 0) goTo(step);
+  }
+
+  // ---------- the standard client / network / server stage ----------
+  // Lanes: requests travel at y=137 (x from L to R), responses at y=203 (x from R to L).
+  const L = 228, R = 562, MID = 395, REQY = 137, RESPY = 203;
+  function packetStage() {
+    let s = `
+    <defs>
+      <marker id="ah-req" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1C7293"/></marker>
+      <marker id="ah-resp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2E7D32"/></marker>
+    </defs>
+    <g id="clock" data-a class="clock"><text class="num" x="500" y="56" text-anchor="middle" data-fmt="elapsed: {n} ms"></text></g>
+    <g id="net" data-a>
+      <line x1="220" y1="195" x2="780" y2="195" class="wire"/>
+      <circle cx="330" cy="195" r="7" class="router"/><circle cx="500" cy="195" r="7" class="router"/><circle cx="670" cy="195" r="7" class="router"/>
+      <text class="t netlabel" x="500" y="110" text-anchor="middle">the network: Wi‑Fi, ISP, routers, proxies</text>
+    </g>
+    <g id="client" data-a>
+      <rect class="node" x="30" y="120" width="190" height="150" rx="12"/>
+      <text class="nodettl" x="125" y="150" text-anchor="middle">Client</text>
+      <text class="t nodesub" x="125" y="172" text-anchor="middle">browser or app</text>
+    </g>
+    <g id="cstat" data-a><text class="t stat" x="125" y="207" text-anchor="middle"></text></g>
+    <g id="server" data-a>
+      <rect class="node" x="780" y="120" width="190" height="150" rx="12"/>
+      <text class="nodettl" x="875" y="150" text-anchor="middle">Server</text>
+      <text class="t nodesub" x="875" y="172" text-anchor="middle">Django app</text>
+    </g>
+    <g id="sstat" data-a><text class="t stat" x="875" y="207" text-anchor="middle"></text></g>
+    <g id="timer" data-a class="timer">
+      <text class="num" x="30" y="300" data-fmt="waiting: {n} s" data-dec="1"></text>
+      <rect class="track" x="30" y="308" width="190" height="10" rx="5"/>
+      <rect class="bar" x="30" y="308" width="0" height="10" rx="5"/>
+      <line class="tick" x1="220" y1="302" x2="220" y2="324"/>
+      <text class="ticklbl" x="220" y="338" text-anchor="end">timeout</text>
+    </g>
+    <g id="cbub" data-a class="bubble">
+      <path d="M30 352 H62 L72 340 L82 352 H240 a10 10 0 0 1 10 10 V420 a10 10 0 0 1 -10 10 H30 a10 10 0 0 1 -10 -10 V362 a10 10 0 0 1 10 -10z"/>
+      <text class="t" x="32" y="374"></text>
+    </g>
+    <g id="db" data-a class="db">
+      <path class="cyl" d="M790 300 a85 12 0 0 0 170 0 a85 12 0 0 0 -170 0 V412 a85 12 0 0 0 170 0 V300"/>
+      <text class="ttl" x="875" y="334" text-anchor="middle">orders table</text>
+      <text class="t mono" x="800" y="358">(no orders)</text>
+    </g>
+    <g id="panel" data-a class="panel">
+      <rect x="265" y="290" width="500" height="222" rx="8"/>
+      <text class="ttl" x="280" y="313"></text>
+      <text class="t mono" x="280" y="340" data-lh="1.4em"></text>
+    </g>
+    <g id="note" data-a class="note">
+      <rect x="265" y="290" width="500" height="222" rx="8"/>
+      <text class="ttl" x="280" y="316"></text>
+      <text class="t" x="280" y="346" data-lh="1.5em"></text>
+    </g>`;
+    for (let i = 1; i <= 6; i++) {
+      s += `<g id="p${i}" data-a class="pkt"><rect width="210" height="52" rx="8"/><text class="t" x="11" y="21"></text></g>`;
+    }
+    for (let i = 1; i <= 2; i++) {
+      s += `<g id="x${i}" data-a class="xmark"><circle r="19"/><path d="M-8 -8L8 8M8 -8L-8 8"/><text y="38" text-anchor="middle">lost</text></g>`;
+    }
+    return s;
+  }
+
+  return { start, b, show, node, packetStage, L, R, MID, REQY, RESPY };
+})();
+</script>
+<script>
+const { b } = Anim;
+const AT = { browser: { x: 175, y: 140 }, sh: { x: 810, y: 87 }, view: { x: 810, y: 157 }, evil: { x: 810, y: 369 } };
+function send(from, to, text, cls = "", dur = 1000) {
+  return [
+    b(0, { c1: { x: AT[from].x, y: AT[from].y, o: 1, text, cls } }),
+    b(dur, { c1: { x: AT[to].x, y: AT[to].y } }),
+    b(250, { c1: { o: 0 } }),
+  ];
+}
+const code = (title, text) => ({ code: { o: 1, title, text } });
+const merge = (...sets) => Object.assign({}, ...sets);
+const SH = "https://studyhall.example";
+
+const MSGS0 = "Bob: Exam review at 6?";
+const SPAM = "Alice: Cheap essays at\n       evil.example";
+const JAR_SESSION = "studyhall.example\n  sessionid=a8f3…   (Alice)";
+const JAR_BOTH = "studyhall.example\n  sessionid=a8f3…   (Alice)\n  csrftoken=K9xQ…   (the secret)";
+const JAR_LAX = "studyhall.example   SameSite=Lax\n  sessionid=a8f3…   (Alice)\n  csrftoken=K9xQ…   (the secret)";
+
+const EVIL_HTML = `<!-- evil.example/answers -->
+<form id="f" method="POST"
+      action="https://studyhall.example/groups/7/messages">
+  <input type="hidden" name="text"
+         value="Cheap essays at evil.example">
+</form>
+<script>document.getElementById("f").submit()</` + `script>`;
+const FORGED = (cookie, extra = "") => `POST /groups/7/messages HTTP/1.1
+Host: studyhall.example
+Origin: https://evil.example
+${cookie}
+Content-Type: application/x-www-form-urlencoded
+
+text=Cheap+essays+at+evil.example${extra}`;
+const EVIL_PAGE = { addr: { text: "https://evil.example/answers" }, page: { cls: "evilpage", title: "Free exam answers!", text: "Loading answers…\n\n(a hidden form is being\nsubmitted by a script)" } };
+const RESET = { c1: { o: 0 } };
+
+Anim.start({
+  scenes: [
+    {
+      key: "attack",
+      name: "A. The attack",
+      intro: "Scenario A: StudyHall has turned off Django's CSRF check (@csrf_exempt) and sends its session cookie on cross-site requests (SameSite=None). Watch how a page on another site posts a message as Alice.",
+      init: { mw: { cls: "skip", text: "turned off: view is @csrf_exempt" }, msgs: { text: MSGS0 }, jar: { text: "(none yet)" }, addr: { text: SH + "/login" }, page: { title: "Sign in to StudyHall", text: "alice\n••••••••" } },
+      steps: [
+        { cap: "Alice signs in to StudyHall. Django's session middleware saves her session on the server and sends back a cookie, sessionid, that names it. From now on the browser sends that cookie with every request to studyhall.example.",
+          beats: [b(0, code("THE RESPONSE TO A SUCCESSFUL SIGN-IN", "HTTP/1.1 302 Found\nLocation: /groups/7\nSet-Cookie: sessionid=a8f3…; HttpOnly; Secure; SameSite=None\n\n# SameSite=None: send this cookie even on requests that\n# other sites' pages start. Scenario C shows Django's default.")),
+            ...send("browser", "sh", "POST /login"),
+            ...send("sh", "browser", "302 Found\nSet-Cookie: sessionid", "back"),
+            b(300, { jar: { text: JAR_SESSION, cls: "active" }, addr: { text: SH + "/groups/7" }, page: { title: "Group 7: Algorithms", text: MSGS0 + "\n\n[ write a message ]  [Post]" } }),
+            b(600, { jar: { cls: "" } })] },
+        { cap: "Later, still signed in, Alice clicks a link in an email: “free exam answers.” It opens evil.example, a site the attacker controls. The page it sends back contains a hidden form aimed at StudyHall, and a script that submits it.",
+          beats: [b(0, merge({ addr: { text: "https://evil.example/answers" } })),
+            ...send("browser", "evil", "GET /answers"),
+            b(0, { evil: { cls: "active" } }),
+            ...send("evil", "browser", "200 OK\n(the attack page)", "back"),
+            b(300, merge(EVIL_PAGE, { evil: { cls: "" } }, code("THE PAGE evil.example SENDS", EVIL_HTML)))] },
+        { cap: "The script submits the form to studyhall.example. The browser attaches the cookies it holds for the destination, studyhall.example, no matter which site's page started the request. So Alice's sessionid goes along.",
+          beats: [b(0, merge(EVIL_PAGE, code("THE FORGED REQUEST", FORGED("Cookie: sessionid=a8f3…        ← added by the browser")), { jar: { cls: "active" } })),
+            b(800, {}),
+            ...send("browser", "sh", "POST /groups/7/messages\n+ Alice's cookie", "bad", 1200),
+            b(0, { jar: { cls: "" } })] },
+        { cap: "With the CSRF check turned off, this request looks exactly like one Alice sent herself: the session cookie says it's Alice. The view posts the message as Alice.",
+          beats: [...send("sh", "view", "request.user\n  = alice", "bad", 700),
+            b(300, { view: { cls: "bad", text: "request.user = alice: post it" }, msgs: { text: MSGS0 + "\n" + SPAM, cls: "bad" } }),
+            ...send("sh", "browser", "302 Found", "back", 900)] },
+        { cap: "The attacker never saw Alice's cookie or StudyHall's response: the browser's same-origin policy stops evil.example's page from reading either. The attacker doesn't need to. The damage is the request itself. That's cross-site request forgery.",
+          beats: [b(400, merge({ view: { cls: "" } }, code("WHY IT WORKED", `1. Alice was signed in: her browser held StudyHall's sessionid.
+2. Her browser attached it to a request evil.example started.
+3. StudyHall trusted the cookie alone to say who sent it.
+
+The attacker can't read the response, and doesn't need to.
+Anything a signed-in user can do with one request, an
+attacker's page can make the browser do: post, leave a
+group, change an email address.`)))] },
+      ],
+    },
+    {
+      key: "token",
+      name: "B. Django’s token",
+      intro: "Scenario B: the same attack against Django's defaults for CSRF: CsrfViewMiddleware is on and the template uses {% csrf_token %}. (The cookies are still sent cross-site here, so you see the token do the work. Scenario C adds the browser's layer.)",
+      init: { mw: { text: "checks every POST before the view" }, msgs: { text: MSGS0 }, jar: { text: JAR_SESSION }, addr: { text: SH + "/groups/7" }, page: { title: "Group 7: Algorithms", text: "loading…" } },
+      steps: [
+        { cap: "Alice opens group 7. Its form contains {% csrf_token %}, so Django makes a random secret, sends it in a csrftoken cookie, and puts a masked copy of it in a hidden form field. (The masked copy changes on every page; the secret doesn't.)",
+          beats: [b(0, code("templates/studyhall/group.html, AND WHAT IT RENDERS TO", `<form method="post" action="/groups/7/messages">
+  {% csrf_token %}
+  <input name="text"> <button>Post</button>
+</form>
+          ↓ rendered for Alice
+<input type="hidden" name="csrfmiddlewaretoken"
+       value="vR3m…64 random-looking characters…Qd">`)),
+            ...send("browser", "sh", "GET /groups/7"),
+            ...send("sh", "view", "GET: not checked", "", 600),
+            b(300, { view: { cls: "active", text: "renders group.html" } }),
+            ...send("view", "browser", "200 OK + Set-Cookie:\n  csrftoken=K9xQ…", "back"),
+            b(300, { view: { cls: "" }, jar: { text: JAR_BOTH, cls: "active" }, page: { title: "Group 7: Algorithms", text: MSGS0 + "\n\n[ write a message ]  [Post]\n(hidden: csrfmiddlewaretoken=vR3m…)" } }),
+            b(600, { jar: { cls: "" } })] },
+        { cap: "Alice posts a real message. The request carries both cookies and the hidden field. CsrfViewMiddleware runs before the view: the Origin header is StudyHall itself, and the field's token unmasks to the same secret as the cookie. So the view runs.",
+          beats: [b(0, code("ALICE'S REAL REQUEST", `POST /groups/7/messages HTTP/1.1
+Host: studyhall.example
+Origin: https://studyhall.example
+Cookie: sessionid=a8f3…; csrftoken=K9xQ…
+
+csrfmiddlewaretoken=vR3m…Qd&text=See+you+at+6`)),
+            ...send("browser", "sh", "POST + cookies\n+ csrfmiddlewaretoken"),
+            b(400, { mw: { cls: "good", text: "Origin is this site ✓  token = secret ✓" } }),
+            ...send("sh", "view", "request.user\n  = alice", "", 700),
+            b(300, { view: { cls: "active", text: "saves the message" }, msgs: { text: MSGS0 + "\nAlice: See you at 6" } }),
+            ...send("view", "browser", "302 Found", "back", 900),
+            b(0, { view: { cls: "" }, mw: { cls: "", text: "checks every POST before the view" }, page: { text: MSGS0 + "\nAlice: See you at 6\n\n[ write a message ]  [Post]" } })] },
+        { cap: "Now Alice opens the attack page, and it submits its forged form. The browser still attaches both cookies. But the form has no csrfmiddlewaretoken. To get one, the attacker would have to read Alice's StudyHall page or her cookie, and the same-origin policy stops evil.example from reading either.",
+          beats: [b(0, merge(EVIL_PAGE, code("THE FORGED REQUEST", FORGED("Cookie: sessionid=a8f3…; csrftoken=K9xQ…", "\n                    ← no csrfmiddlewaretoken")), { jar: { cls: "active" } })),
+            b(800, {}),
+            ...send("browser", "sh", "POST + cookies\n(no token)", "bad", 1200),
+            b(0, { jar: { cls: "" } })] },
+        { cap: "CsrfViewMiddleware rejects it. The Origin header says evil.example, which isn't this site, so Django answers 403 Forbidden and the view never runs. (With no Origin header, Django checks the Referer over HTTPS, and then the token, which is missing: 403 either way.)",
+          beats: [b(300, { mw: { cls: "bad", text: "Origin: evil.example ✕  → 403" }, view: { cls: "skip", text: "never runs" }, msgs: { cls: "good" } }),
+            ...send("sh", "browser", "403 Forbidden\nCSRF verification failed", "bad"),
+            b(300, code("WHAT THE MIDDLEWARE CHECKS (process_view)", `GET, HEAD, OPTIONS, TRACE?  allowed: they shouldn't change data
+view marked @csrf_exempt?   allowed: no checks at all
+Origin header present?      must be this site, or 403
+no Origin, over HTTPS?      Referer must be this site, or 403
+then, for every POST:       the form field (or an X-CSRFToken
+                            header) must unmask to the secret
+                            in the csrftoken cookie, or 403`))] },
+        { cap: "The token works because a page on studyhall.example can read it and a page on evil.example can't. Cookies go along automatically; the token has to be put into the request on purpose, by a page that could see it.",
+          beats: [b(400, merge({ mw: { cls: "", text: "checks every POST before the view" }, view: { cls: "", text: "" }, msgs: { cls: "" } }, code("YOUR PART", `Put {% csrf_token %} inside every POST form.
+  (Forget it, and Alice's own post gets a 403.)
+From JavaScript, send the token in an X-CSRFToken header.
+Don't add @csrf_exempt to make a 403 go away.
+Never change data on GET: the middleware doesn't check GET.`)))] },
+      ],
+    },
+    {
+      key: "samesite",
+      name: "C. SameSite cookies",
+      intro: "Scenario C: Django's real defaults also set the session and CSRF cookies with SameSite=Lax, which adds a layer in the browser. It has one gap on purpose, and that gap is why a GET must never change data.",
+      init: { mw: { text: "checks every POST before the view" }, msgs: { title: "GROUP 7", text: "members: Alice, Bob\nBob: Exam review at 6?" }, jar: { text: JAR_LAX }, addr: { text: SH + "/groups/7" }, page: { title: "Group 7: Algorithms", text: MSGS0 + "\n\n[ write a message ]  [Post]" } },
+      steps: [
+        { cap: "By default Django sets its session and CSRF cookies with SameSite=Lax. A browser won't attach a Lax cookie to a POST that a page on another site starts.",
+          beats: [b(300, merge({ jar: { cls: "active" } }, code("DJANGO'S DEFAULTS (you don't have to write these)", `SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+
+Set-Cookie: sessionid=a8f3…; HttpOnly; SameSite=Lax; Path=/
+
+Lax:  sent with requests a StudyHall page starts, and when
+      the user follows a link to StudyHall (a top-level GET).
+      Not sent with a POST that another site's page starts.`))),
+            b(1200, { jar: { cls: "" } })] },
+        { cap: "Alice opens the attack page and it submits the forged POST again. This time the browser leaves StudyHall's cookies out, because the request is cross-site.",
+          beats: [b(0, merge(EVIL_PAGE, code("THE FORGED REQUEST", FORGED("(no Cookie header: the cookies are SameSite=Lax)")))),
+            b(800, {}),
+            ...send("browser", "sh", "POST /groups/7/messages\n(no cookies)", "bad", 1200)] },
+        { cap: "Without a session cookie the request isn't Alice's: it would run as an anonymous user. It doesn't get that far: the Origin check fails first and Django answers 403. Two layers stopped this one.",
+          beats: [b(300, { mw: { cls: "bad", text: "Origin: evil.example ✕  → 403" }, view: { cls: "skip", text: "never runs" }, msgs: { cls: "good" } }),
+            ...send("sh", "browser", "403 Forbidden", "bad")] },
+        { cap: "The gap: Lax cookies do go with a top-level GET, so a link from another site keeps you signed in. Suppose StudyHall had a view that removes you from a group on GET. A plain link is now a forgery, and the CSRF middleware doesn't check GET either.",
+          beats: [b(0, merge({ mw: { cls: "", text: "checks every POST before the view" }, view: { cls: "", title: "leave_group view", text: "" }, msgs: { cls: "" },
+              page: { cls: "evilpage", title: "Free exam answers!", text: "Click here for the answers →\n(the link goes to\nstudyhall.example/groups/7/leave)" } },
+              code("ON THE ATTACK PAGE, AND IN A BADLY WRITTEN VIEW", `<a href="https://studyhall.example/groups/7/leave">answers</a>
+
+def leave_group(request, group_id):     # no method check!
+    Membership.objects.filter(group_id=group_id,
+                              user=request.user).delete()
+    return redirect("home")`))),
+            b(1000, { addr: { text: "studyhall.example/groups/7/leave" }, jar: { cls: "active" } }),
+            ...send("browser", "sh", "GET /groups/7/leave\n+ Alice's cookies", "bad", 1200),
+            b(300, { mw: { cls: "skip", text: "GET: not checked" }, jar: { cls: "" } }),
+            ...send("sh", "view", "request.user\n  = alice", "bad", 700),
+            b(300, { view: { cls: "bad", text: "deletes Alice's membership" }, msgs: { cls: "bad", text: "members: Bob     (Alice removed ✕)\nBob: Exam review at 6?" } })] },
+        { cap: "So CSRF protection has layers, and the last one is yours: anything that changes data must be a POST, PUT, PATCH or DELETE. That's Module 1's safe methods doing real work. Use @require_POST on views like leave_group.",
+          beats: [b(400, merge({ mw: { cls: "", text: "checks every POST before the view" }, view: { cls: "", title: "post_message view", text: "" } }, code("FOUR LAYERS", `Browser  SameSite=Lax keeps cookies off cross-site POSTs
+Django   the Origin (or Referer) must be this site
+Django   the form's token must match the cookie's secret
+You      GET and HEAD never change data: use @require_POST
+
+APIs that use a bearer token in an Authorization header
+(Module 13) aren't open to CSRF: browsers don't add that
+header on their own. Module 14 opens CsrfViewMiddleware.`)))] },
+      ],
+    },
+  ],
+});
+</script>
+</body>
+</html>
