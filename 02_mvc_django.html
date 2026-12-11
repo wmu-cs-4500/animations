@@ -89,6 +89,45 @@ svg .mono, svg .pkt text { font-family: ui-monospace, Menlo, Consolas, "Courier 
 .divider { stroke: var(--rule); stroke-width: 2; }
 .big-note .t { font-size: 17px; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+/* ---------- TDD stage ---------- */
+.tdd-box > rect, .tdd-outer > rect { fill: #fff; stroke: #c9d3d9; stroke-width: 1.5; }
+.tdd-box .ttl, .tdd-outer .ttl { font-size: 11px; font-weight: 700; letter-spacing: .06em; fill: var(--muted); }
+.tdd-outer .t { font: 12px ui-monospace, Menlo, Consolas, monospace; }
+.tdd-outer.red > rect { fill: #FDECEC; stroke: var(--bad); stroke-width: 2.5; }
+.tdd-outer.red .t { fill: var(--bad); font-weight: 700; }
+.tdd-outer.green > rect { fill: #E8F5E9; stroke: var(--resp); stroke-width: 2.5; }
+.tdd-outer.green .t { fill: var(--resp); font-weight: 700; }
+.tdd-loop { fill: none; stroke: #8a939b; stroke-width: 1.5; }
+.tdd-pill rect { fill: #fff; stroke-width: 2; }
+.tdd-pill text { font-size: 11.5px; font-weight: 700; }
+.tdd-pill.red rect { stroke: var(--bad); } .tdd-pill.red text { fill: var(--bad); }
+.tdd-pill.green rect { stroke: var(--resp); } .tdd-pill.green text { fill: var(--resp); }
+.tdd-pill.refactor rect { stroke: var(--retry); } .tdd-pill.refactor text { fill: var(--retry); }
+.tdd-pill.on text { fill: #fff; }
+.tdd-pill.red.on rect { fill: var(--bad); } .tdd-pill.green.on rect { fill: var(--resp); } .tdd-pill.refactor.on rect { fill: var(--retry); }
+.tdd-list .t { font-size: 12.5px; }
+.tdd-commits .t { font: 11px ui-monospace, Menlo, Consolas, monospace; }
+.tdd-pane > rect:first-child { fill: #fff; stroke: #b7c0c6; stroke-width: 1.5; }
+.tdd-pane .tbar { fill: #eef1f3; }
+.tdd-pane .ttl { font: 700 12px ui-monospace, Menlo, Consolas, monospace; fill: #44505a; }
+.tdd-pane .t { font: 12px ui-monospace, Menlo, Consolas, monospace; fill: #1a1a1a; }
+.tdd-pane.active > rect:first-child { stroke: #B26A00; stroke-width: 3; }
+.tdd-pane.active .tbar { fill: #FFF1D0; }
+.tdd-term > rect { fill: #1f2a30; stroke: #1f2a30; stroke-width: 3; }
+.tdd-term .t { font: 12px ui-monospace, Menlo, Consolas, monospace; fill: #e6edf3; }
+.tdd-term.fail > rect { stroke: var(--bad); } .tdd-term.pass > rect { stroke: var(--resp); } .tdd-term.err > rect { stroke: #B26A00; }
+/* line tags: {add} {del} {dim} {fail} {pass} {err} {now} {done} */
+.ln-add { fill: #1a7f37; font-weight: 700; }
+.ln-del { fill: #cf222e; text-decoration: line-through; }
+.ln-dim { fill: #8a939b; }
+.ln-fail { fill: #cf222e; font-weight: 700; }
+.ln-pass { fill: #1a7f37; font-weight: 700; }
+.ln-err { fill: #9a5b00; font-weight: 700; }
+.ln-now { fill: var(--teal); font-weight: 700; }
+.ln-done { fill: #8a939b; text-decoration: line-through; }
+.tdd-term .ln-fail { fill: #ff7b72; } .tdd-term .ln-pass { fill: #7ee787; } .tdd-term .ln-err { fill: #f0b72f; }
+.tdd-term .ln-dim { fill: #8b949e; }
 </style>
 <style>
   .comp rect, .comp path.shape { fill: #EAF4F8; stroke: var(--teal); stroke-width: 2; transition: fill .2s; }
@@ -234,6 +273,9 @@ const Anim = (() => {
       const s = document.createElementNS(SVGNS, "tspan");
       s.setAttribute("x", x);
       if (i) s.setAttribute("dy", t.dataset.lh || "1.35em");
+      // A line may start with a style tag such as {add} or {fail}; it becomes the tspan's class (ln-add, ln-fail).
+      const m = /^\{([a-z]+)\}/.exec(line);
+      if (m) { s.setAttribute("class", "ln-" + m[1]); line = line.slice(m[0].length); }
       s.textContent = line === "" ? " " : line;
       t.appendChild(s);
     });
@@ -467,6 +509,7 @@ const Anim = (() => {
     scenes = opts.scenes;
     svg = document.querySelector("svg.stage");
     if (opts.stage === "packet") svg.insertAdjacentHTML("afterbegin", packetStage());
+    if (opts.stage === "tdd") svg.insertAdjacentHTML("afterbegin", tddStage(!!opts.outer));
     dyn = svg.querySelector("#dyn") || node("g", { id: "dyn" }, svg);
     for (const e of svg.querySelectorAll("[data-a]")) register(e);
     buildUI(document.querySelector(".anim"));
@@ -536,6 +579,41 @@ const Anim = (() => {
     for (let i = 1; i <= 2; i++) {
       s += `<g id="x${i}" data-a class="xmark"><circle r="19"/><path d="M-8 -8L8 8M8 -8L-8 8"/><text y="38" text-anchor="middle">lost</text></g>`;
     }
+    return s;
+  }
+
+
+  // ---------- the TDD stage: test list, cycle, commits | test file, code file, terminal ----------
+  // Ids: outer (only with opts.outer), cycle, cycR, cycG, cycF, list, commits, tpane, cpane, term.
+  function tddStage(outer) {
+    const top = outer ? 88 : 10;
+    let s = "";
+    if (outer) {
+      s += `<g id="outer" data-a data-o="1" class="tdd-outer"><rect x="10" y="10" width="200" height="70" rx="8"/>
+        <text class="ttl" x="22" y="30">OUTER LOOP · HTTP test</text><text class="t" x="22" y="52" data-lh="1.3em"></text></g>`;
+    }
+    s += `<g id="cycle" data-a data-o="1" class="tdd-box"><rect x="10" y="${top}" width="200" height="160" rx="8"/>
+      <text class="ttl" x="22" y="${top + 20}">${outer ? "INNER LOOP · unit tests" : "THE CYCLE"}</text>
+      <path class="tdd-loop" d="M184 ${top + 136} C204 ${top + 136} 204 ${top + 48} 184 ${top + 48}" marker-end="url(#tdd-ah)"/></g>
+      <defs><marker id="tdd-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8a939b"/></marker></defs>`;
+    [["cycR", "red", "RED: a failing test"], ["cycG", "green", "GREEN: just enough code"], ["cycF", "refactor", "REFACTOR: clean up"]].forEach(([id, c, label], i) => {
+      const y = top + 32 + i * 42;
+      s += `<g id="${id}" data-a data-o="1" class="tdd-pill ${c}"><rect x="22" y="${y}" width="160" height="32" rx="16"/>
+        <text x="102" y="${y + 21}" text-anchor="middle">${label}</text></g>`;
+    });
+    const ly = top + 168, lh = 440 - ly;
+    s += `<g id="list" data-a data-o="1" class="tdd-box tdd-list"><rect x="10" y="${ly}" width="200" height="${lh}" rx="8"/>
+        <text class="ttl" x="22" y="${ly + 20}">TEST LIST</text><text class="t" x="22" y="${ly + 42}" data-lh="1.45em"></text></g>
+      <g id="commits" data-a data-o="1" class="tdd-box tdd-commits"><rect x="10" y="448" width="200" height="184" rx="8"/>
+        <text class="ttl" x="22" y="468">COMMITS (git log)</text><text class="t" x="22" y="488" data-lh="1.32em"></text></g>
+      <g id="tpane" data-a data-o="1" class="tdd-pane"><rect x="220" y="10" width="770" height="252" rx="8"/>
+        <rect class="tbar" x="220" y="10" width="770" height="24" rx="8"/><text class="ttl" x="234" y="27"></text>
+        <text class="t" x="234" y="54" data-lh="1.3em"></text></g>
+      <g id="cpane" data-a data-o="1" class="tdd-pane"><rect x="220" y="270" width="770" height="262" rx="8"/>
+        <rect class="tbar" x="220" y="270" width="770" height="24" rx="8"/><text class="ttl" x="234" y="287"></text>
+        <text class="t" x="234" y="314" data-lh="1.3em"></text></g>
+      <g id="term" data-a data-o="1" class="tdd-term"><rect x="220" y="540" width="770" height="92" rx="8"/>
+        <text class="t" x="234" y="560" data-lh="1.3em"></text></g>`;
     return s;
   }
 

@@ -40,6 +40,11 @@ That's useful for review, and for screen readers.</p>
 <ul class="anims">
 <li><a href="02_mvc_django.html" target="_blank" rel="noopener">Model–View–Controller in Django</a><br><span class="desc">One request through urls.py, views.py, models.py, and a template, labeled by MVC role; the same request as a JSON endpoint (no template); and a business rule that lives in the model while the controller turns it into a 409; and retrying a PUT vs. a POST.</span></li>
 </ul>
+<h2>Module 4 · Test-Driven Development</h2>
+<ul class="anims">
+<li><a href="04_tdd_cycle.html" target="_blank" rel="noopener">Red, green, refactor: a pagination parser, test first</a><br><span class="desc">The worked example from the slides, one cycle at a time, with real pytest output; and why you must watch a test fail (a test that never runs, and one that checks the wrong variable).</span></li>
+<li><a href="04_outside_in.html" target="_blank" rel="noopener">Outside-in TDD: from the client’s request to the view</a><br><span class="desc">A slow outer HTTP test (the retry test on slide 17) stays red while fast inner unit tests build the model, until the view on slide 19 passes it, one failing test at a time. Real pytest output from Django.</span></li>
+</ul>
 <h2>Module 9 · Middleware and Request Pipelines</h2>
 <ul class="anims">
 <li><a href="09_csrf_middleware.html" target="_blank" rel="noopener">Cross-site request forgery (CSRF), and how Django stops it</a><br><span class="desc">How another site&#x27;s page makes a signed-in user&#x27;s browser post to StudyHall; how Django&#x27;s CSRF token and Origin check turn that into a 403; and how SameSite=Lax cookies help, with the one gap that means a GET must never change data.</span></li>
