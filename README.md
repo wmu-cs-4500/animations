@@ -1,5 +1,3 @@
-# CS 4500 lecture animations
+# Moved
 
-Step-through animations for CS 4500 (Western Michigan University) lectures, served at https://wmu-cs-4500.github.io/animations/.
-
-Generated files: do not edit here; they are built by the course tooling.
+The CS 4500 lecture animations now live at https://wmu-cs-4500.github.io/ (repository wmu-cs-4500/wmu-cs-4500.github.io). The pages here only redirect there.
