@@ -128,6 +128,41 @@ svg .mono, svg .pkt text { font-family: ui-monospace, Menlo, Consolas, "Courier 
 .ln-done { fill: #8a939b; text-decoration: line-through; }
 .tdd-term .ln-fail { fill: #ff7b72; } .tdd-term .ln-pass { fill: #7ee787; } .tdd-term .ln-err { fill: #f0b72f; }
 .tdd-term .ln-dim { fill: #8b949e; }
+/* ---- the middleware stage ---- */
+.mw-box > rect.frame { fill: #EAF4F8; stroke: var(--teal); stroke-width: 2; }
+.mw-box .ttl { font: 700 14px ui-monospace, Menlo, Consolas, monospace; fill: #1a1a1a; }
+.mw-box .t { font-size: 12.5px; fill: var(--muted); }
+.mw-box.ours > rect.frame { fill: #F3EEF9; stroke: var(--retry); }
+.mw-box.client > rect.frame, .mw-box.hook > rect.frame { fill: #fff; stroke: #8a99a3; }
+.mw-box.viewbox > rect.frame { fill: #fff; stroke: #1a1a1a; }
+.mw-box.done > rect.frame { fill: #F2F8F3; stroke: #7FB383; }
+.mw-box.active > rect.frame { fill: #FFF1D0; stroke: #B26A00; stroke-width: 3.5; }
+.mw-box.active .t { fill: #5a3a00; }
+.mw-box.good > rect.frame { fill: #E8F5E9; stroke: var(--resp); stroke-width: 3.5; }
+.mw-box.good .t { fill: #1e4d21; }
+.mw-box.bad > rect.frame { fill: #FDECEC; stroke: var(--bad); stroke-width: 3.5; }
+.mw-box.bad .t { fill: var(--bad); font-weight: 700; }
+.mw-box.skip > rect.frame { fill: #f3f4f5; stroke: #b7c0c6; stroke-dasharray: 5 4; }
+.mw-box.skip .ttl, .mw-box.skip .t { fill: #9aa5ad; }
+.mw-card > rect { fill: #fff; stroke: #c9d3d9; stroke-width: 1.5; }
+.mw-card .ttl { font-size: 11px; font-weight: 700; letter-spacing: .06em; fill: var(--muted); }
+.mw-card .t { font: 12px ui-monospace, Menlo, Consolas, monospace; }
+.mw-card .t.prose { font: 13px Calibri, "Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
+.mw-card.active > rect { stroke: #B26A00; stroke-width: 3; }
+.mw-card.good > rect { stroke: var(--resp); stroke-width: 3; }
+.mw-card.bad > rect { stroke: var(--bad); stroke-width: 3; }
+.mw-dark > rect { fill: #1f2a30; stroke: #1f2a30; stroke-width: 3; }
+.mw-dark.bad > rect { stroke: var(--bad); } .mw-dark.good > rect { stroke: var(--resp); }
+.mw-dark .ttl { font: 700 11px ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; fill: #9fd3e6; }
+.mw-dark .t { font: 12px ui-monospace, Menlo, Consolas, monospace; fill: #e6edf3; }
+.mw-dark .ln-now { fill: #79c0ff; } .mw-dark .ln-fail { fill: #ff7b72; } .mw-dark .ln-pass, .mw-dark .ln-add { fill: #7ee787; }
+.mw-dark .ln-err { fill: #f0b72f; } .mw-dark .ln-dim { fill: #8b949e; }
+.mw-lane { stroke: #c9d3d9; stroke-width: 2; stroke-dasharray: 4 5; }
+.mw-lanelbl { font-size: 11.5px; fill: var(--muted); }
+.mw-mark circle { fill: var(--req); stroke: #fff; stroke-width: 2; }
+.mw-mark text { fill: #fff; font-weight: 700; font-size: 14px; }
+.mw-mark.up circle { fill: var(--resp); }
+.mw-mark.bad circle { fill: var(--bad); }
 </style>
 <style>
   .box > rect.frame { fill: #EAF4F8; stroke: var(--teal); stroke-width: 2; }
@@ -528,6 +563,7 @@ const Anim = (() => {
     svg = document.querySelector("svg.stage");
     if (opts.stage === "packet") svg.insertAdjacentHTML("afterbegin", packetStage());
     if (opts.stage === "tdd") svg.insertAdjacentHTML("afterbegin", tddStage(!!opts.outer));
+    if (opts.stage === "mw") svg.insertAdjacentHTML("afterbegin", mwStage());
     dyn = svg.querySelector("#dyn") || node("g", { id: "dyn" }, svg);
     for (const e of svg.querySelectorAll("[data-a]")) register(e);
     buildUI(document.querySelector(".anim"));
@@ -635,7 +671,43 @@ const Anim = (() => {
     return s;
   }
 
-  return { start, b, show, node, packetStage, L, R, MID, REQY, RESPY };
+  // ---------- the middleware stage: a Django MIDDLEWARE stack, top to bottom ----------
+  // Static ids: client, pv (process_view hooks), view, req, resp (left cards), cfg (dark), info (right card),
+  // code (dark, bottom). Per scene, mwLayers(names) gives layer boxes L0..Ln-1 and the markers dn (request, left
+  // lane) and up (response, right lane); insert it into the scene's dynamic layer in setup().
+  const MW = { dnx: 281, upx: 659, top: 31, y: (i) => 66 + i * 54 + 22, pv: 360, view: 416 };
+  function mwBox(id, y, ttl, extra = "") {
+    return `<g id="${id}" data-a data-o="1" class="mw-box ${extra}"><rect class="frame" x="298" y="${y}" width="344" height="44" rx="8"/>
+      <text class="ttl" x="310" y="${y + 18}">${ttl}</text><text class="t" x="310" y="${y + 36}"></text></g>`;
+  }
+  function mwStage() {
+    return `
+    <line class="mw-lane" x1="${MW.dnx}" y1="${MW.top}" x2="${MW.dnx}" y2="${MW.view}"/>
+    <line class="mw-lane" x1="${MW.upx}" y1="${MW.top}" x2="${MW.upx}" y2="${MW.view}"/>
+    <text class="mw-lanelbl" x="${MW.dnx}" y="448" text-anchor="middle">request ↓</text>
+    <text class="mw-lanelbl" x="${MW.upx}" y="448" text-anchor="middle">response ↑</text>
+    ${mwBox("client", 8, "Ana’s browser", "client")}
+    ${mwBox("pv", 338, "URL resolver, then process_view hooks", "hook")}
+    ${mwBox("view", 394, "view: join_group", "viewbox")}
+    <g id="req" data-a data-o="1" class="mw-card"><rect x="8" y="8" width="254" height="214" rx="8"/>
+      <text class="ttl" x="20" y="28">THE REQUEST</text><text class="t" x="20" y="50" data-lh="1.32em"></text></g>
+    <g id="resp" data-a data-o="1" class="mw-card"><rect x="8" y="230" width="254" height="208" rx="8"/>
+      <text class="ttl" x="20" y="250">THE RESPONSE</text><text class="t" x="20" y="272" data-lh="1.32em"></text></g>
+    <g id="cfg" data-a data-o="1" class="mw-dark"><rect x="676" y="8" width="316" height="214" rx="8"/>
+      <text class="ttl" x="690" y="28">settings.py</text><text class="t" x="690" y="52" data-lh="1.32em"></text></g>
+    <g id="info" data-a data-o="1" class="mw-card"><rect x="676" y="230" width="316" height="208" rx="8"/>
+      <text class="ttl" x="688" y="250"></text><text class="t prose" x="688" y="272" data-lh="1.35em"></text></g>
+    <g id="code" data-a data-o="1" class="mw-dark"><rect x="8" y="458" width="984" height="216" rx="8"/>
+      <text class="ttl" x="22" y="478"></text><text class="t" x="22" y="500" data-lh="1.3em"></text></g>`;
+  }
+  function mwLayers(names) {
+    let s = names.map(([name, extra], i) => mwBox("L" + i, 66 + i * 54, name, extra || "")).join("");
+    s += `<g id="dn" data-a class="mw-mark"><circle r="11"/><text y="5" text-anchor="middle">↓</text></g>
+      <g id="up" data-a class="mw-mark up"><circle r="11"/><text y="5" text-anchor="middle">↑</text></g>`;
+    return s;
+  }
+
+  return { start, b, show, node, packetStage, L, R, MID, REQY, RESPY, MW, mwLayers };
 })();
 </script>
 <script>

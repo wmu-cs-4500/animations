@@ -47,6 +47,8 @@ That's useful for review, and for screen readers.</p>
 </ul>
 <h2>Module 9 · Middleware and Request Pipelines</h2>
 <ul class="anims">
+<li><a href="09_middleware_pipeline.html" target="_blank" rel="noopener">A request through Django’s middleware pipeline</a><br><span class="desc">StudyHall&#x27;s MIDDLEWARE list step by step: what each middleware adds to the request on the way in, the process_view hooks, what each adds to the response on the way out; then a step (the CSRF check) that answers before the view runs.</span></li>
+<li><a href="09_middleware_order.html" target="_blank" rel="noopener">Middleware in the wrong order: a loud bug and a quiet one</a><br><span class="desc">AuthenticationMiddleware above SessionMiddleware fails on every request with an error that names the fix; a rate limiter above AuthenticationMiddleware fails silently, putting every user behind a proxy on one counter. Real Django output.</span></li>
 <li><a href="09_csrf_middleware.html" target="_blank" rel="noopener">Cross-site request forgery (CSRF), and how Django stops it</a><br><span class="desc">How another site&#x27;s page makes a signed-in user&#x27;s browser post to StudyHall; how Django&#x27;s CSRF token and Origin check turn that into a 403; and how SameSite=Lax cookies help, with the one gap that means a GET must never change data.</span></li>
 </ul>
 </div>
